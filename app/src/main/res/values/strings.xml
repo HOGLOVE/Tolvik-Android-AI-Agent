@@ -864,6 +864,7 @@
     <string name="msg_ext_plugin_install_failed">安装失败：%1$s</string>
     <string name="msg_ext_plugin_trusted">已信任并启用：%1$s</string>
     <string name="msg_ext_plugin_trust_failed">写入校验记录失败，未信任：%1$s</string>
+    <string name="msg_ext_plugin_trust_missing_files">插件本地文件缺失（如从备份恢复），请重新导入安装包：%1$s</string>
     <string name="msg_channel_none">无</string>
     <string name="msg_dev_no_channel">没有可用的设备通道</string>
     <string name="msg_dev_no_channel_reason">没有可用的设备通道（Shizuku 未授权且无障碍未开启）</string>

@@ -136,7 +136,7 @@ fun ProviderListScreen(
                 }
             }
 
-            // 插件供应商：账号/密钥在插件里，不显示删除（卸载去扩展页）
+            // 插件供应商：插件可用时由扩展页管理；插件已卸载/失效时允许在此直接删除残留条目
             if (pluginConfigs.isNotEmpty()) {
                 V2SectionTitle(stringResource(R.string.plugin_provider_section))
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -147,11 +147,12 @@ fun ProviderListScreen(
                                 name = config.displayName.ifBlank { stringResource(R.string.plugin_provider_unnamed) },
                                 icon = providerIcon("custom"),
                                 active = isActive,
-                                enabled = config.enabled,
+                                enabled = config.enabled && config.pluginAvailable,
                                 modelCount = config.models.size,
                                 hasKey = true,
                                 activeModel = if (isActive) state.model else "",
-                                onClick = { onSelectProvider(config.providerId) }
+                                onClick = { onSelectProvider(config.providerId) },
+                                onDelete = if (!config.pluginAvailable) ({ deleting = config }) else null
                             )
                         }
                     }

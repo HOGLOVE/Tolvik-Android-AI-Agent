@@ -12,7 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Compress
@@ -115,7 +115,7 @@ fun DefaultModelScreen(
     onBack: () -> Unit
 ) {
     var pickingRole by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val chatRow = RoleModelRow("chat", Icons.Default.Chat, R.string.role_chat, R.string.role_chat_desc)
+    val chatRow = RoleModelRow("chat", Icons.AutoMirrored.Filled.Chat, R.string.role_chat, R.string.role_chat_desc)
     val quickRow = RoleModelRow("quick", Icons.Default.FlashOn, R.string.role_quick, R.string.role_quick_desc)
     val compressRow = RoleModelRow("compress", Icons.Default.Compress, R.string.role_compress, R.string.role_compress_desc)
     val current = mapOf(

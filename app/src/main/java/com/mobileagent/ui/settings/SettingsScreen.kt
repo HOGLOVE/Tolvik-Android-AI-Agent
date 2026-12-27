@@ -185,7 +185,7 @@ fun SettingsScreen(
     // v2 首页四 Tab：用 rememberSaveable 而不是 remember——remember 的初值在
     // 子页出栈 / 进程重建时都会被重置回 0，表现为「从任何子页返回都跳回『通用』」。
     // 现在只有首次进入默认「通用」，之后保留用户上次选中的 Tab。
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var selectedTab by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     // hostsFlow 是 StateFlow，停收期间不会有值丢失；回前台重新收集即拿到当前列表。

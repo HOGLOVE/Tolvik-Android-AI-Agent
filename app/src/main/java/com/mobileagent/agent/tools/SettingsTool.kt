@@ -309,12 +309,14 @@ class SettingsTool(
             }
             "delete_provider" -> {
                 val providerId = args.stringArg("provider_id").trim()
-                if (providerId.isEmpty() || isPluginProviderId(providerId)) return false
+                if (providerId.isEmpty()) return false
                 val s = runCatching { settingsStore.settings.first() }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     .getOrNull() ?: return false
-                !s.providerId.equals(providerId, ignoreCase = true) &&
-                    s.providerConfigs.any { it.providerId.equals(providerId, ignoreCase = true) }
+                val target = s.providerConfigs.firstOrNull { it.providerId.equals(providerId, ignoreCase = true) }
+                    ?: return false
+                if (isPluginProviderId(providerId) && target.pluginAvailable) return false
+                !s.providerId.equals(providerId, ignoreCase = true)
             }
             "load_profile" -> {
                 if (globalAllow) return false
@@ -908,6 +910,9 @@ class SettingsTool(
             ?: return ToolResult.error(
                 "未找到供应商「$targetId」（可用：${s.providerConfigs.joinToString("、") { it.providerId }}）"
             )
+        if (isPluginProviderId(target.providerId) && !target.pluginAvailable) {
+            return ToolResult.error("插件供应商「${target.providerId}」对应的插件未安装或不可用，无法切换")
+        }
         val previousId = s.providerId
         if (previousId == target.providerId) {
             return ToolResult.ok("当前已是供应商「${target.providerId}」（模型：${target.model.ifBlank { s.model }}）")
@@ -1018,20 +1023,25 @@ class SettingsTool(
     private suspend fun deleteProvider(args: JsonObject): ToolResult {
         val targetId = args.stringArg("provider_id").trim()
         if (targetId.isEmpty()) return ToolResult.error("delete_provider 需要提供 provider_id")
-        if (isPluginProviderId(targetId)) {
-            return ToolResult.error("插件供应商由对应插件管理，请使用 plugin 工具卸载或停用插件")
-        }
         val s = settingsStore.settings.first()
+        val existing = s.providerConfigs.firstOrNull { it.providerId.equals(targetId, ignoreCase = true) }
+        if (isPluginProviderId(targetId) && existing?.pluginAvailable == true) {
+            return ToolResult.error("插件供应商当前由已启用插件管理，请先使用 plugin 工具卸载或停用对应插件")
+        }
         if (s.providerId.equals(targetId, ignoreCase = true)) {
             return ToolResult.error("不能删除当前正在使用的供应商「${s.providerId}」，请先用 switch_provider 切换到其他供应商")
         }
-        var removed = false
+        val removedIds = mutableListOf<String>()
         settingsStore.updateStoredProviderConfigs { list ->
-            val next = list.filterNot { it.providerId.equals(targetId, ignoreCase = true) }
-            removed = next.size != list.size
+            val next = list.filterNot { entry ->
+                val match = entry.providerId.equals(targetId, ignoreCase = true)
+                if (match) removedIds += entry.providerId
+                match
+            }
             next
         }
-        return if (removed) {
+        return if (removedIds.isNotEmpty()) {
+            removedIds.distinct().forEach { settingsStore.removeProviderKeyPool(it) }
             ToolResult.ok("已删除供应商「$targetId」（该删除操作不可通过 undo 撤回）")
         } else {
             ToolResult.error("未找到供应商「$targetId」")
@@ -1231,6 +1241,9 @@ class SettingsTool(
                 val s = settingsStore.settings.first()
                 val prev = s.providerConfigs.firstOrNull { it.providerId == entry.previousProviderId }
                     ?: return ToolResult.error("无法撤回切换：原供应商「${entry.previousProviderId}」已不存在")
+                if (isPluginProviderId(prev.providerId) && !prev.pluginAvailable) {
+                    return ToolResult.error("无法撤回切换：原插件供应商「${prev.providerId}」对应的插件当前不可用")
+                }
                 settingsStore.switchProviderSlot(
                     ProviderSlot(
                         providerId = prev.providerId,
@@ -1269,9 +1282,15 @@ class SettingsTool(
                     }
                     return ToolResult.error("无法撤回新增供应商「${entry.providerId}」：当前正在使用中，请先切换供应商")
                 }
+                val removedIds = mutableListOf<String>()
                 settingsStore.updateStoredProviderConfigs { list ->
-                    list.filterNot { it.providerId.equals(entry.providerId, ignoreCase = true) }
+                    list.filterNot { item ->
+                        val match = item.providerId.equals(entry.providerId, ignoreCase = true)
+                        if (match) removedIds += item.providerId
+                        match
+                    }
                 }
+                removedIds.distinct().forEach { settingsStore.removeProviderKeyPool(it) }
                 ToolResult.ok("已撤回新增供应商「${entry.providerId}」")
             }
             is UndoEntry.ReadUrlAdapter -> {

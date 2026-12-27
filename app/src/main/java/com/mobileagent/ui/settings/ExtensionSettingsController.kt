@@ -282,11 +282,14 @@ internal class ExtensionSettingsController(
     fun trustPlugin(plugin: InstalledPlugin) {
         scope.launch {
             val trusted = plugin.copy(trusted = true, enabled = true)
+            val missingFiles = !locator.extensionRepository.hasInstalledPluginDir(plugin.manifest.id)
             if (!locator.extensionRepository.trustPlugin(plugin)) {
-                _extensionMessage.value = str(
-                    R.string.msg_ext_plugin_trust_failed,
-                    arrayOf(plugin.manifest.name)
-                )
+                val resId = if (missingFiles) {
+                    R.string.msg_ext_plugin_trust_missing_files
+                } else {
+                    R.string.msg_ext_plugin_trust_failed
+                }
+                _extensionMessage.value = str(resId, arrayOf(plugin.manifest.name))
                 return@launch
             }
             locator.pluginProviderRegistry.ensureStarted(trusted)

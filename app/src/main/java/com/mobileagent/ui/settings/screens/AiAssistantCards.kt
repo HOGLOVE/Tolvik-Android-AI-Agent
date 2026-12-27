@@ -449,7 +449,7 @@ internal fun SubAgentCard(
 
     // 修复原每帧写库问题：改为本地草稿 + 松手落库，并将 steps 修正为 15 以对齐 0..16 共 17 个整数档。
     var subRoundsDraft by remember(persona.id, persona.subAgentMaxRounds) {
-        mutableStateOf((persona.subAgentMaxRounds ?: 0).toFloat())
+        androidx.compose.runtime.mutableFloatStateOf((persona.subAgentMaxRounds ?: 0).toFloat())
     }
 
     V2Group(title = stringResource(R.string.settings_subagent_title)) {

@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +67,8 @@ fun PluginProviderDetailScreen(
     onTestConnection: () -> Unit,
     /** 显式把这一页的供应商设为当前（唯一会改写全局槽位的入口）。 */
     onSetCurrent: () -> Unit,
+    /** 插件已卸载/不可用时允许删除该残留插件供应商。 */
+    onDeleteProvider: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val pluginId = pluginIdFromProviderId(providerId)
@@ -81,6 +85,7 @@ fun PluginProviderDetailScreen(
     val inUse = providerId == state.providerId
     var selected by remember(providerId, config?.models) { mutableStateOf(config?.models.orEmpty().toSet()) }
     var showAdd by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
 
     Scaffold(
@@ -102,8 +107,8 @@ fun PluginProviderDetailScreen(
                     }
                 },
                 actions = {
-                    // 只有显式点这里才会把本供应商设为当前；进入详情页本身不再改当前模型。
-                    if (!inUse) {
+                    // 只有插件可用且显式点这里才会把本供应商设为当前；进入详情页本身不再改当前模型。
+                    if (!inUse && pluginAvailable) {
                         TextButton(onClick = onSetCurrent) {
                             Text(stringResource(R.string.prov_set_current))
                         }
@@ -150,13 +155,25 @@ fun PluginProviderDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.provider_enabled))
-                        Switch(checked = enabled, onCheckedChange = onEnabledChange)
+                        Switch(checked = enabled, onCheckedChange = onEnabledChange, enabled = pluginAvailable)
                     }
                     OutlinedButton(
                         onClick = { pluginId?.let(onOpenPluginUi) },
+                        enabled = pluginAvailable,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(R.string.plugin_provider_open_config))
+                    }
+                    if (!pluginAvailable && onDeleteProvider != null) {
+                        OutlinedButton(
+                            onClick = { showDeleteConfirm = true },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.provider_delete))
+                        }
                     }
                 }
             }
@@ -201,6 +218,33 @@ fun PluginProviderDetailScreen(
                 showAdd = false
             },
             onDismiss = { showAdd = false }
+        )
+    }
+    if (showDeleteConfirm && onDeleteProvider != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(stringResource(R.string.provider_delete)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.provider_delete_confirm,
+                        providerDisplayName(state, providerId)
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteProvider()
+                    }
+                ) { Text(stringResource(R.string.common_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
         )
     }
 }

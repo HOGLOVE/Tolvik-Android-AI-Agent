@@ -97,6 +97,21 @@ fun MessageWebScreen(
 
                         @Deprecated("Deprecated in Java")
                         override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = true
+
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: android.webkit.RenderProcessGoneDetail?
+                        ): Boolean {
+                            com.mobileagent.util.AppLog.error(
+                                "MessageWebView",
+                                "WebView 渲染进程异常退出（didCrash=${detail?.didCrash()}），已安全销毁防止宿主崩溃"
+                            )
+                            view?.let { dead ->
+                                (dead.parent as? android.view.ViewGroup)?.removeView(dead)
+                                runCatching { dead.destroy() }
+                            }
+                            return true
+                        }
                     }
                     tag = fingerprint
                     loadDataWithBaseURL(null, messageHtml(content), "text/html", "utf-8", null)

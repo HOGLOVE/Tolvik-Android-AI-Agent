@@ -212,7 +212,7 @@ private fun SettingsRoute(
     val cacheSize by vm.cacheSize.collectAsStateWithLifecycle()
     val attachBytes by vm.attachBytes.collectAsStateWithLifecycle()
     // 子代理会话条数（1.23.108，批次 B-4）：进设置页时取一次，清完再刷新。
-    var subAgentSessions by remember { mutableStateOf(0) }
+    var subAgentSessions by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val personas by vm.personas.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -590,6 +590,10 @@ private fun ProviderConfigRoute(
                 vm.testConnection(targetId, "", "", "", targetModel)
             },
             onSetCurrent = { vm.selectProvider(targetId) },
+            onDeleteProvider = {
+                vm.deleteProvider(targetId)
+                navController.popBackStackOrChat()
+            },
             onBack = { navController.popBackStackOrChat() }
         )
         return

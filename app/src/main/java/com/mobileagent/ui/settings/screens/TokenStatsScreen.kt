@@ -255,7 +255,7 @@ fun TokenStatsScreen(
             val unknownModelLabel = stringResource(R.string.stats_group_unknown_model)
             var filterPageIndex by androidx.compose.runtime.saveable.rememberSaveable(
                 filterProvider, filterModel, onlyFailed, stats.range.name
-            ) { mutableStateOf(0) }
+            ) { androidx.compose.runtime.mutableIntStateOf(0) }
             val filteredRows = remember(stats.rows, hasFilter, filterProvider, filterModel, onlyFailed, unknownModelLabel) {
                 if (!hasFilter) {
                     emptyList()

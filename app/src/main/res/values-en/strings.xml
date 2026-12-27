@@ -860,6 +860,7 @@
     <string name="msg_ext_plugin_install_failed">Install failed: %1$s</string>
     <string name="msg_ext_plugin_trusted">Trusted and enabled: %1$s</string>
     <string name="msg_ext_plugin_trust_failed">Failed to write integrity record, not trusted: %1$s</string>
+    <string name="msg_ext_plugin_trust_missing_files">Plugin files are missing (e.g. after restoring a backup); please re-import the package: %1$s</string>
     <string name="msg_channel_none">None</string>
     <string name="msg_dev_no_channel">No device channel available</string>
     <string name="msg_dev_no_channel_reason">No device channel available (Shizuku not authorized and accessibility off)</string>

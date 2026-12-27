@@ -31,7 +31,7 @@ internal suspend fun OkHttpClient.executeCancellable(request: Request): Response
                     // 取消与响应到达竞态：协程已不关心结果，必须自己关掉，否则连接泄漏
                     runCatching { response.close() }
                 } else {
-                    cont.resume(response) { runCatching { response.close() } }
+                    cont.resume(response) { _, _, _ -> runCatching { response.close() } }
                 }
             }
 

@@ -41,6 +41,8 @@ import com.mobileagent.model.convertExternalToolPkg
 import com.mobileagent.model.extractedSkill
 import com.mobileagent.model.hasMcpConfig
 import com.mobileagent.model.parsePluginManifest
+import com.mobileagent.model.pluginProviderId
+import com.mobileagent.model.resolveProviderSlot
 import com.mobileagent.util.AppLog
 import com.mobileagent.util.WireJson
 import com.mobileagent.util.isPathInside
@@ -304,6 +306,14 @@ class ExtensionRepository(
      * 这是「无记录 / 记录不符」之后唯一的重建入口——用户知情确认，替代此前加载期自动补记的做法。
      * 写记录失败则不改变信任状态，返回 false。
      */
+    /** 检查已登记插件的本地目录是否存在且位于插件根目录内（用于区分备份恢复后的缺失文件提示）。 */
+    fun hasInstalledPluginDir(id: String): Boolean {
+        val current = pluginListHolder.snapshot().firstOrNull { it.manifest.id == id } ?: return false
+        val pluginsRoot = File(context.filesDir, "plugins")
+        val dir = File(current.dir)
+        return current.dir.isNotBlank() && dir.isDirectory && isPathInside(pluginsRoot, dir)
+    }
+
     suspend fun trustPlugin(plugin: InstalledPlugin): Boolean = pluginWriteMutex.withLock {
         val current = pluginListHolder.snapshot().firstOrNull { it.manifest.id == plugin.manifest.id }
             ?: return@withLock false
@@ -802,6 +812,23 @@ class ExtensionRepository(
             }
             if (settingsStore.settings.first().preferredReadUrlAdapter == "plugin:$id") {
                 settingsStore.setPreferredReadUrlAdapter("")
+            }
+            // 彻底卸载插件时同步移除其插件供应商配置（停用/取消信任不走 deletePlugin，仍保留配置）。
+            val pluginPid = pluginProviderId(id)
+            runCatching {
+                settingsStore.updateStoredProviderConfigs { list ->
+                    list.filterNot { entry -> entry.providerId == pluginPid }
+                }
+                val afterDelete = settingsStore.settings.first()
+                if (afterDelete.providerId == pluginPid) {
+                    settingsStore.switchProviderSlot(
+                        slot = resolveProviderSlot(afterDelete.providerConfigs, "openai"),
+                        expectedCurrentProviderId = pluginPid
+                    )
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                AppLog.error(LOG_TAG, "清理已卸载插件供应商配置失败: $pluginPid", error)
             }
         }
         publish()

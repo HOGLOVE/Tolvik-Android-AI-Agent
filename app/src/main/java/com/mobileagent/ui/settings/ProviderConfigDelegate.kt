@@ -564,6 +564,9 @@ internal class ProviderConfigDelegate(
                 providerConfigMutex.withLock {
                     val current = store.settings.first()
                     if (id != current.providerId) {
+                        if (isPluginProviderId(id) && current.providerConfigs.firstOrNull { it.providerId == id }?.pluginAvailable != true) {
+                            error("插件供应商不可用：$id")
+                        }
                         val configs = current.providerConfigs.toMutableList()
                         saveCurrentInto(configs, current)
                         store.setProviderConfigs(configs)
@@ -592,6 +595,9 @@ internal class ProviderConfigDelegate(
         launchGuarded {
             providerConfigMutex.withLock {
                 val current = store.settings.first()
+                if (isPluginProviderId(id) && current.providerConfigs.firstOrNull { it.providerId == id }?.pluginAvailable != true) {
+                    return@withLock
+                }
                 val configs = current.providerConfigs.toMutableList()
                 saveCurrentInto(configs, current)
                 val slot = resolveProviderSlot(configs, id).copy(model = selectedModel)
@@ -610,9 +616,10 @@ internal class ProviderConfigDelegate(
                         )
                     )
                 }
-                // 先持久化目标供应商的 model，再原子切换活动槽位；重启后切回也保留所选模型。
+                // 先持久化目标供应商的 model，再原子切换活动槽位并同步运行时 Key 池；重启后切回也保留所选模型。
                 store.setProviderConfigs(configs)
                 store.switchProviderSlot(slot)
+                reloadProviderPoolIntoRuntime(id)
                 resetProviderTransientJobs()
             }
         }
@@ -681,7 +688,10 @@ internal class ProviderConfigDelegate(
                     saveCurrentInto(configs, current)
                     store.setProviderConfigs(configs)
                 }
+                store.removeProviderKeyPool(id)
+                locator.apiKeyPoolManager.replacePool(ProviderKeyPool(id))
             }
+            refreshApiKeyPools()
         }
     }
 

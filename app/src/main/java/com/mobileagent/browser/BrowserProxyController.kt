@@ -107,13 +107,17 @@ internal object BrowserProxyController {
             // 超时/取消时 Chromium 可能随后才应用刚才的 setProxyOverride：
             // 若立即 close 端口会把全进程 WebView 流量导进死端口；先发起 clearProxyOverride 并在回调中关端口。
             if (error is TimeoutCancellationException || error is CancellationException) {
-                val clearedAsync = runCatching {
-                    ProxyController.getInstance().clearProxyOverride(
-                        directExecutor,
-                        Runnable { runCatching { candidate.close() } }
-                    )
-                    true
-                }.getOrDefault(false)
+                val clearedAsync = if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                    runCatching {
+                        ProxyController.getInstance().clearProxyOverride(
+                            directExecutor,
+                            Runnable { runCatching { candidate.close() } }
+                        )
+                        true
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
                 if (!clearedAsync) runCatching { candidate.close() }
                 if (error is TimeoutCancellationException) {
                     degradeTransient("WebView 代理配置超时（${APPLY_TIMEOUT_MS}ms）", error)

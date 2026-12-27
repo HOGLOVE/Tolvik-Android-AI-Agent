@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left top bar segment -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27,27 L59,27 L42,44 L27,44 Z" />
+    <!-- Right top bar and vertical stem separated by 45-degree diagonal cut -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M66,27 L81,27 L81,44 L63,44 L63,81 L45,81 L45,48 Z" />
+</vector>

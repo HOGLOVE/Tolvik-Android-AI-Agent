@@ -78,7 +78,7 @@ class VideoTool(
             workspace.localPath(relPath)?.let { lp ->
                 val f = java.io.File(lp)
                 if (f.isFile && f.length() > VIDEO_IMAGE_MAX_BYTES) {
-                    val mb = String.format("%.2f", f.length() / (1024.0 * 1024.0))
+                    val mb = String.format(java.util.Locale.ROOT, "%.2f", f.length() / (1024.0 * 1024.0))
                     return@resolveVideoImageUrl Result.failure(
                         IllegalArgumentException("参考图过大（${mb} MB），不能超过 5 MB")
                     )
@@ -228,7 +228,7 @@ internal fun resolveVideoImageUrl(
             }
             val estimatedBytes = ((payload.length.toLong() * 3L) / 4L - padding).coerceAtLeast(0L)
             if (estimatedBytes > VIDEO_IMAGE_MAX_BYTES) {
-                val mb = String.format("%.2f", estimatedBytes / (1024.0 * 1024.0))
+                val mb = String.format(java.util.Locale.ROOT, "%.2f", estimatedBytes / (1024.0 * 1024.0))
                 return Result.failure(IllegalArgumentException("参考图过大（约 ${mb} MB），不能超过 5 MB"))
             }
         }
@@ -254,7 +254,7 @@ internal fun resolveVideoImageUrl(
         return Result.failure(IllegalArgumentException("工作区图片 $trimmed 内容为空"))
     }
     if (bytes.size > VIDEO_IMAGE_MAX_BYTES) {
-        val mb = String.format("%.2f", bytes.size / (1024.0 * 1024.0))
+        val mb = String.format(java.util.Locale.ROOT, "%.2f", bytes.size / (1024.0 * 1024.0))
         return Result.failure(IllegalArgumentException("参考图过大（${mb} MB），不能超过 5 MB"))
     }
     val encoded = Base64.getEncoder().encodeToString(bytes)
