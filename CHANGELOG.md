@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-27
+
+### Added
+- Adaptive launcher icon (`ic_launcher_background` / `ic_launcher_foreground` / `ic_launcher_monochrome`) plus per-density round-icon PNGs; `android:roundIcon` now points at `@mipmap/ic_launcher_round`.
+- Regression tests covering the plugin-provider lifecycle (`PluginProviderDeleteRegressionTest`).
+
+### Changed
+- Deleting a plugin now also removes its `plugin:<id>` provider entry, and switches away to an available slot when that provider was active.
+- A plugin provider whose plugin is uninstalled or unavailable can now be deleted from the provider list, the provider detail screen and `settings(delete_provider)`; switching to it, or undoing a switch back to it, is refused, and its API key pool is dropped together with the entry.
+- Trusting a plugin now distinguishes "plugin files missing (e.g. after restoring a backup)" from a failed integrity write, with its own message.
+- Compose state holders for ints/floats switched to `mutableIntStateOf` / `mutableFloatStateOf` to avoid per-frame boxing.
+
+### Fixed
+- WebView renderer crashes no longer take down the host activity (`onRenderProcessGone` now destroys the dead view safely).
+- Proxy teardown only calls `clearProxyOverride` when `WebViewFeature.PROXY_OVERRIDE` is actually supported.
+- Number formatting pinned to `Locale.ROOT` for video-image size errors and chat duration labels, so decimal separators no longer follow the device locale.
+- `Continuation.resume` updated to the current three-argument signature.
+- Chat role row uses `Icons.AutoMirrored.Filled.Chat`.
+
 ## [1.0.0] - 2026-12-27
 
 > Formerly known as ActMind. Renamed to Tolvik in 2026-12.
