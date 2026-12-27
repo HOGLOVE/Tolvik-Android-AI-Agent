@@ -90,7 +90,7 @@ sh tools/checks/i18n-audit.sh
 ### 4. GitHub Actions CI & Release
 
 - **CI (`.github/workflows/ci.yml`)**: Runs static checks (including host-architecture and repo-cleanliness redlines), i18n audit, full unit tests (`tools/ci.sh --fast`), and `:app:lintDebug` on every push/PR to `main`.
-- **Release (`.github/workflows/release.yml`)**: Builds and signs `Tolvik-<version>-release.apk` alongside `Tolvik-<version>-gpl-source-offer.zip` and `SHA256SUMS.txt` when triggered manually or by pushing a `v*` tag matching `versionName` in `app/build.gradle.kts`. Configure these 4 repository secrets under **Settings → Secrets and variables → Actions**:
+- **Release (`.github/workflows/release.yml`)**: Builds and signs `Tolvik-<version>-release.apk` alongside `Tolvik-<version>-gpl-source-offer.zip`, `SHA256SUMS.txt` and the in-app update manifest `update.json` when triggered manually or by pushing a `v*` tag matching `versionName` in `app/build.gradle.kts`. Configure these 4 repository secrets under **Settings → Secrets and variables → Actions**:
   - `TOLVIK_KEYSTORE_BASE64`
   - `TOLVIK_STORE_PASSWORD`
   - `TOLVIK_KEY_ALIAS`

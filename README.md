@@ -90,7 +90,7 @@ sh tools/checks/i18n-audit.sh
 ### 4. GitHub Actions CI 与发版
 
 - **CI（`.github/workflows/ci.yml`）**：每次向 `main` 推送或发起 PR 时运行静态检查（含宿主架构与仓库洁净红线）、i18n 审计、全量单元测试（`tools/ci.sh --fast`）与 `:app:lintDebug`。
-- **Release（`.github/workflows/release.yml`）**：手动触发，或推送与 `app/build.gradle.kts` 中 `versionName` 一致的 `v*` tag 时，构建并签名 `Tolvik-<version>-release.apk`，同时自动生成 `Tolvik-<version>-gpl-source-offer.zip` 与 `SHA256SUMS.txt`。请在 **Settings → Secrets and variables → Actions** 配置以下 4 个仓库 Secrets：
+- **Release（`.github/workflows/release.yml`）**：手动触发，或推送与 `app/build.gradle.kts` 中 `versionName` 一致的 `v*` tag 时，构建并签名 `Tolvik-<version>-release.apk`，同时自动生成 `Tolvik-<version>-gpl-source-offer.zip`、`SHA256SUMS.txt` 与应用内更新清单 `update.json`。请在 **Settings → Secrets and variables → Actions** 配置以下 4 个仓库 Secrets：
   - `TOLVIK_KEYSTORE_BASE64`
   - `TOLVIK_STORE_PASSWORD`
   - `TOLVIK_KEY_ALIAS`

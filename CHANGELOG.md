@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Release workflow now publishes the in-app update manifest `update.json` (versionCode / apkSize / sha256 / downloadUrls) as a GitHub Release asset and uploads it with the other release artifacts, so in-app updates get a checksummed manifest instead of only the unchecksummed Releases-API fallback.
+
 ## [1.0.1] - 2026-12-27
 
 ### Added
