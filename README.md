@@ -6,9 +6,9 @@
 >
 > **独立项目声明 / Independence Notice**：Tolvik is an independent open-source project. It is not affiliated with, endorsed by, or connected to any other company, brand, or product with a similar name.
 
-[![CI](https://github.com/HOGLOVE/tolvik/actions/workflows/ci.yml/badge.svg)](https://github.com/HOGLOVE/tolvik/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/HOGLOVE/tolvik)](https://github.com/HOGLOVE/tolvik/releases)
-[![License](https://img.shields.io/github/license/HOGLOVE/tolvik)](LICENSE)
+[![CI](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/HOGLOVE/Tolvik-Android-AI-Agent)](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases)
+[![License](https://img.shields.io/github/license/HOGLOVE/Tolvik-Android-AI-Agent)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?logo=android&logoColor=white)](docs/LINUX-TARGETSDK-STRATEGY.md)
 
 > 语言 / Language：[中文](README.md) | [English](README.en.md)
@@ -20,7 +20,7 @@ Tolvik 是一款使用 Kotlin 与 Jetpack Compose 构建的开源 Android AI Age
 
 ## 下载与安装
 
-普通用户无需自行编译，可直接从 [GitHub Releases](https://github.com/HOGLOVE/tolvik/releases) 下载最新正式版 APK：
+普通用户无需自行编译，可直接从 [GitHub Releases](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases) 下载最新正式版 APK：
 
 1. 在最新 Release 页面下载 `Tolvik-<version>-release.apk`（支持 Android 8.0 / API 26 及以上设备）。
 2. （可选）下载同页的 `SHA256SUMS.txt` 核对文件完整性，并可对照 [`docs/RELEASE-BUILD.md`](docs/RELEASE-BUILD.md) 中的正式签名证书 SHA-256 指纹验签。
@@ -107,7 +107,7 @@ sh tools/checks/i18n-audit.sh
 
 ## 反馈、贡献与安全
 
-- **问题反馈与交流**：反馈 Bug 或提交功能建议请优先使用 [GitHub Issues](https://github.com/HOGLOVE/tolvik/issues/new/choose)，日常交流与问答请前往 [GitHub Discussions](https://github.com/HOGLOVE/tolvik/discussions)；如不便使用 GitHub，也可发送邮件至专用反馈邮箱 [`tolvik.app@outlook.com`](mailto:tolvik.app@outlook.com)。
+- **问题反馈与交流**：反馈 Bug 或提交功能建议请优先使用 [GitHub Issues](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/issues/new/choose)，日常交流与问答请前往 [GitHub Discussions](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/discussions)；如不便使用 GitHub，也可发送邮件至专用反馈邮箱 [`tolvik.app@outlook.com`](mailto:tolvik.app@outlook.com)。
 - **参与贡献**：提交 Pull Request 前请阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
 - **安全漏洞披露**：请勿在公开 Issue 或普通邮件中披露安全漏洞，务必按 [`SECURITY.md`](SECURITY.md) 指引走私密报告通道。
 

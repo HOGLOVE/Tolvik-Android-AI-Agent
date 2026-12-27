@@ -64,7 +64,7 @@ import com.mobileagent.ui.settings.components.SettingsEntry
 import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 
-private const val FEEDBACK_GITHUB_URL = "https://github.com/HOGLOVE/tolvik/issues/new/choose"
+private const val FEEDBACK_GITHUB_URL = "https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/issues/new/choose"
 private const val FEEDBACK_EMAIL = "tolvik.app@outlook.com"
 
 /**

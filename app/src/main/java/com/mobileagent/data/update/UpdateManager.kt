@@ -594,7 +594,7 @@ class UpdateManager(
 
     companion object {
         private const val TAG = "UpdateManager"
-        const val REPO = "HOGLOVE/tolvik"
+        const val REPO = "HOGLOVE/Tolvik-Android-AI-Agent"
         const val RELEASES_API_URL = "https://api.github.com/repos/$REPO/releases/latest"
         const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val MAX_MANIFEST_BYTES = 256 * 1024

@@ -6,9 +6,9 @@
 >
 > **Independence Notice**: Tolvik is an independent open-source project. It is not affiliated with, endorsed by, or connected to any other company, brand, or product with a similar name.
 
-[![CI](https://github.com/HOGLOVE/tolvik/actions/workflows/ci.yml/badge.svg)](https://github.com/HOGLOVE/tolvik/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/HOGLOVE/tolvik)](https://github.com/HOGLOVE/tolvik/releases)
-[![License](https://img.shields.io/github/license/HOGLOVE/tolvik)](LICENSE)
+[![CI](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/HOGLOVE/Tolvik-Android-AI-Agent)](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases)
+[![License](https://img.shields.io/github/license/HOGLOVE/Tolvik-Android-AI-Agent)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?logo=android&logoColor=white)](docs/LINUX-TARGETSDK-STRATEGY.md)
 
 > 语言 / Language：[中文](README.md) | [English](README.en.md)
@@ -20,7 +20,7 @@ Tolvik is an open-source Android AI Agent application built with Kotlin and Jetp
 
 ## Download & Install
 
-End users do not need to build from source—download the latest signed APK from [GitHub Releases](https://github.com/HOGLOVE/tolvik/releases):
+End users do not need to build from source—download the latest signed APK from [GitHub Releases](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases):
 
 1. Download `Tolvik-<version>-release.apk` from the latest release (Android 8.0 / API 26 or higher).
 2. *(Optional)* Verify file integrity against `SHA256SUMS.txt` and compare the signing certificate SHA-256 fingerprint documented in [`docs/RELEASE-BUILD.md`](docs/RELEASE-BUILD.md).
@@ -107,7 +107,7 @@ sh tools/checks/i18n-audit.sh
 
 ## Feedback, Contributing & Security
 
-- **Feedback & Discussions**: Please report bugs or feature requests via [GitHub Issues](https://github.com/HOGLOVE/tolvik/issues/new/choose) or join [GitHub Discussions](https://github.com/HOGLOVE/tolvik/discussions). If you prefer not to use GitHub, you can email [`tolvik.app@outlook.com`](mailto:tolvik.app@outlook.com).
+- **Feedback & Discussions**: Please report bugs or feature requests via [GitHub Issues](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/issues/new/choose) or join [GitHub Discussions](https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/discussions). If you prefer not to use GitHub, you can email [`tolvik.app@outlook.com`](mailto:tolvik.app@outlook.com).
 - **Contributing**: Please read [`CONTRIBUTING.en.md`](CONTRIBUTING.en.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) before opening a pull request.
 - **Security**: Please do not disclose security vulnerabilities in public issues or regular email; report them privately via [`SECURITY.en.md`](SECURITY.en.md).
 
