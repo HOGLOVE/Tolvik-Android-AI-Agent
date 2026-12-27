@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="runfold_title_steps">Running · %1$d/%2$d</string>
+    <string name="runfold_sub_running">Running: %1$s</string>
+    <!-- "rounds" here are dialogue turns, not plan steps: the step strip above already uses "step" -->
+    <string name="runfold_sub_stats">round %1$d · %2$d tool calls</string>
+    <string name="runfold_sub_thinking">Thought for %1$s</string>
+    <string name="runfold_title_done">Ran %1$d rounds · %2$d tool calls</string>
+    <string name="runfold_stat_all_ok">all succeeded</string>
+    <string name="runfold_stat_failed">%1$d failed</string>
+    <string name="runfold_expand_cd">Expand execution steps</string>
+    <string name="runfold_collapse_cd">Collapse execution steps</string>
+    <!-- 任务进度：运行中常驻在执行块上方，不随折叠块收起 -->
+    <string name="taskprogress_title">Progress · step %1$d/%2$d</string>
+    <!-- 收尾态：全部步骤完成后停在「已完成 x/y」这一行 -->
+    <string name="taskprogress_title_done">Task done · %1$d/%2$d steps</string>
+    <!-- Fold notice (1.23.93): the window only lists a few steps ahead of the current
+         one, so folded-away steps must be counted or long plans look truncated. -->
+    <string name="taskprogress_hidden_before">%1$d steps done · %2$d more not expanded here</string>
+    <string name="taskprogress_hidden_after">%1$d more steps below</string>
+    <!-- Failed/blocked steps are not done and must not look like not-started -->
+    <string name="taskprogress_issue_count">%1$d steps failed or blocked</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_pool_saving">Saving…</string>
+    <string name="key_pool_saved">Key pool saved</string>
+    <string name="key_pool_save_failed">Save failed. Check storage and try again.</string>
+    <string name="key_pool_summary">Key status: %1$d total · %2$d enabled · %3$d currently available</string>
+    <string name="key_pool_summary_hint">Available means enabled, with a key configured, and outside cooldown. A recent 401 is only a diagnostic mark and does not by itself make the key unavailable. Actual access still depends on the provider response.</string>
+    <string name="key_pool_priority_hint">Lower priority numbers are selected first. Use Move up / Move down on each card, then save to apply the order.</string>
+    <string name="key_pool_empty_title">The key pool is empty</string>
+    <string name="key_pool_empty_hint">Add an API key below. Save the pool before testing connectivity.</string>
+    <string name="key_pool_enabled">Enabled</string>
+    <string name="key_pool_edit">Edit</string>
+    <string name="key_pool_priority_order">Priority #%1$d</string>
+    <string name="key_pool_move_up">Move up</string>
+    <string name="key_pool_move_down">Move down</string>
+    <string name="key_pool_save_before_test">This key has unsaved changes. Save the pool before testing it.</string>
+    <string name="key_pool_view_details">Details</string>
+    <string name="key_pool_error_401">Authentication failed (HTTP 401): the provider rejected this key. Check whether it expired, was revoked, was copied incompletely, or belongs to a different account than the current Base URL.</string>
+    <string name="key_pool_error_403">Permission denied (HTTP 403): check account permissions, model access, and whether the provider allows this key to call the selected model.</string>
+    <string name="key_pool_error_429">Rate limit or quota exceeded (HTTP 429): retry later and check quota and rate limits in the provider console.</string>
+    <string name="key_pool_error_http">The provider returned HTTP %1$d. Open details to inspect the error.</string>
+    <string name="key_pool_error_detail_hint">The connectivity test failed. Check the network, Base URL, API path, and model configuration.</string>
+    <string name="key_pool_edit_title">Edit key</string>
+    <string name="key_pool_replace_secret">Replace API key (optional)</string>
+    <string name="key_pool_keep_secret_hint">Leave blank to keep the encrypted key</string>
+    <string name="key_pool_edit_hint">Changing the label does not change the key. Entering a new key replaces the old one and clears its previous failure state.</string>
+    <string name="key_pool_remove_title">Remove this key?</string>
+    <string name="key_pool_remove_confirm">“%1$s” will be removed from this pool. The change takes effect after you tap Save key pool.</string>
+    <string name="key_pool_test_details_title">Key test details</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Container compatibility mode (phase B): string shard, kept in its own file for easy merge/rollback -->
+<resources>
+    <string name="linux_compat_group">Compatibility</string>
+    <string name="linux_compat_title">Container compatibility mode</string>
+    <string name="linux_compat_subtitle">Injects a compatibility shim that works around accept / directory deletion being blocked inside the container (JVM servers, busybox nc -l, JDK directory deletion). Turn off to fall back to the old behaviour.</string>
+    <string name="linux_compat_shim_ready">shim: deployed to rootfs (%1$s)</string>
+    <string name="linux_compat_shim_missing">shim: not deployed (enabling this toggle or rebuilding the environment writes it)</string>
+    <string name="linux_compat_msg_on">Container compatibility mode enabled (applies to newly opened terminals and commands)</string>
+    <string name="linux_compat_msg_off">Container compatibility mode disabled — falling back to the old behaviour</string>
+</resources>

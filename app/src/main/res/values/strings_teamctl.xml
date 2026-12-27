@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 角色可用工具子集（1.19.3）与子代理控制。独立文件，不改 strings.xml / strings_subagent.xml。 -->
+<resources>
+
+    <string name="sub_kill">终止</string>
+    <string name="sub_kill_confirm_title">终止这个子代理？</string>
+    <string name="sub_kill_confirm_body">正在执行的工具调用会被取消，已产生的结论不会再回给主代理。</string>
+    <string name="sub_killed">已终止</string>
+    <string name="sub_unlimited_warn">「不限」可能让模型一次发起很多请求，产生大量并发与费用。</string>
+
+    <string name="snap_title">改动历史</string>
+    <string name="snap_subtitle">最近 %1$d 次工作区写操作，可回滚单步</string>
+    <string name="snap_empty">还没有记录。AI 写文件、改文件或删文件后才会出现在这里。</string>
+    <string name="snap_rollback">回滚这一步</string>
+    <string name="snap_rollback_confirm">把 %1$s 恢复成这次改动之前的内容？</string>
+    <string name="snap_rollback_created">这次改动新建了 %1$s，回滚会删除该文件。</string>
+    <string name="snap_rollback_deleted">这次改动删除了 %1$s，回滚会重建原内容。</string>
+    <string name="snap_rollback_done">已回滚 %1$s</string>
+    <string name="snap_rollback_failed">回滚失败：%1$s</string>
+    <string name="snap_clear">清空历史</string>
+    <string name="snap_cleared">历史已清空</string>
+    <string name="snap_other_workspace">该记录属于工作区「%1$s」，请先切换到它</string>
+</resources>

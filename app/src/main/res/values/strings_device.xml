@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 设备自动化页面扩展文案（独立资源文件，遵守不改 values/strings.xml 红线） -->
+    <string name="dev_status_v2">状态与就绪度</string>
+    <string name="dev_badge_ready">已就绪</string>
+    <string name="dev_badge_not_ready">未就绪</string>
+    <string name="dev_status_need_tool">通道已连接，开启下方 device 工具即可使用</string>
+    <string name="dev_status_need_channel">请先开启无障碍服务或授权 Shizuku</string>
+    <string name="dev_enable_tool">允许 AI 调用 device 工具</string>
+    <string name="dev_enable_tool_desc">开启后，AI 可读屏并执行点击/滑动、输入文字、系统按键、打开应用与截屏（默认关闭）</string>
+    <string name="dev_a11y_title">无障碍服务</string>
+    <string name="dev_a11y_state_connected">已连接</string>
+    <string name="dev_a11y_state_disconnected">未连接</string>
+    <string name="dev_open_a11y_action">去开启</string>
+    <string name="dev_a11y_settings_action">系统设置</string>
+    <string name="dev_request_shizuku_v2">申请授权</string>
+    <string name="dev_shizuku_missing_v2">未检测到 Shizuku，可先安装并启动（或直接使用无障碍通道）</string>
+    <string name="dev_scripts_summary_recording">正在录制 AI 操作…</string>
+    <string name="dev_scripts_summary_count">已保存 %1$d 个脚本</string>
+    <string name="dev_scripts_summary_empty">录制 AI 操作步骤以便一键回放</string>
+    <string name="dev_no_scripts_v2">还没有保存的脚本</string>
+    <string name="dev_delete_script_title">删除脚本</string>
+    <string name="dev_delete_script_confirm">确定删除脚本「%1$s」吗？删除后无法恢复。</string>
+</resources>

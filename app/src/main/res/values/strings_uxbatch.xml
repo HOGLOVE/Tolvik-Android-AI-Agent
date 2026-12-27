@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UX 批次 1 文案：设置主页折叠分区（高级项收纳）。与 values/strings.xml 同键会由本文件覆盖。 -->
+<resources>
+    <!-- 设置主页底部折叠分区 -->
+    <string name="settings_advanced_title">高级</string>
+    <string name="settings_advanced_subtitle">不常用设置，按需展开</string>
+    <string name="settings_advanced_expand">展开高级设置</string>
+    <string name="settings_advanced_collapse">收起高级设置</string>
+
+    <!-- 消息引用回复 -->
+    <string name="msg_actions_quote">引用</string>
+    <string name="chat_quote_prefix">引用</string>
+    <string name="chat_quote_from_me">你</string>
+    <string name="chat_quote_from_ai">AI</string>
+    <string name="chat_quote_remove">取消引用</string>
+
+    <!-- 输入栏「＋」收纳面板 -->
+    <string name="composer_plus_title">更多</string>
+    <string name="composer_plus_prompts">提示词</string>
+    <string name="composer_plus_quote">引用上一条回复</string>
+    <string name="chat_quote_no_reply">当前会话还没有可引用的回复</string>
+
+    <!-- Paper Signal 图标式输入面板：仅为读屏提供名称，不显示在界面上。 -->
+    <string name="composer_cd_input">消息输入框</string>
+    <string name="composer_cd_model">选择模型：%1$s</string>
+    <string name="composer_cd_options">执行选项</string>
+    <string name="composer_cd_options_active">执行选项，当前启用：%1$s</string>
+
+    <string name="composer_cd_plus_voice_active">更多操作，语音输入正在进行</string>
+    <string name="composer_cd_plus_voice_busy">更多操作，正在处理语音输入</string>
+
+    <!-- 工具确认浮层：文件类工具显示 diff 预览 -->
+    <string name="chat_confirm_tool_diff">改动预览</string>
+
+    <!-- 会话快捷提示词 -->
+    <string name="quick_prompt_title">快捷提示词</string>
+    <string name="quick_prompt_empty">还没有快捷提示词，点下面的「管理」添加</string>
+    <string name="quick_prompt_manage">管理快捷提示词</string>
+    <string name="settings_quick_prompts_title">快捷提示词</string>
+    <string name="settings_quick_prompts_subtitle">对话「＋」面板里可快速插入</string>
+    <string name="quick_prompt_manage_desc">在对话输入框「＋」→ 提示词里可快速插入</string>
+    <string name="quick_prompt_editor_title">新增</string>
+    <string name="quick_prompt_field_title">标题（可留空）</string>
+    <string name="quick_prompt_field_body">提示词内容</string>
+    <string name="quick_prompt_add">添加</string>
+    <string name="dev_group_channels">通道与选项</string>
+    <string name="dev_scripts_expand">展开脚本</string>
+    <string name="dev_scripts_collapse">收起脚本</string>
+    <string name="term_pty_ready">真 PTY：vim / top 等交互程序可用</string>
+    <string name="term_pty_missing">无 PTY：交互式程序可能无法正常工作</string>
+    <string name="linux_group_advanced">高级</string>
+    <string name="linux_advanced_expand">展开高级选项</string>
+    <string name="linux_advanced_collapse">收起高级选项</string>
+    <string name="ext_plugin_source">来源：%1$s</string>
+    <string name="task_field_skill">引用 Skill</string>
+    <string name="task_pick_skill">选择 Skill</string>
+    <string name="task_skill_none">不引用</string>
+    <!-- 1.21.14 设置→主题：消息用量统计行（tokens/缓存/速度/耗时）全局开关 -->
+    <string name="appearance_show_meta">显示用量统计</string>
+    <string name="appearance_show_meta_desc">在每条回答下方显示 tokens、缓存、速度与耗时</string>
+
+    <!-- 工具确认卡预览文案：五个高危/破坏性工具的 preview 统一走 PreviewStrings，随系统语言切换 -->
+    <string name="tool_preview_settings_header">将修改这些设置（确认后生效）：</string>
+    <string name="tool_preview_settings_empty">(空)</string>
+    <string name="tool_preview_settings_line">• %1$s：%2$s → %3$s</string>
+    <string name="tool_preview_settings_line_impact">• %1$s：%2$s → %3$s（%4$s）</string>
+    <string name="tool_preview_assistant_not_found">将删除助手（未找到该助手）</string>
+    <string name="tool_preview_assistant_confirm">将删除助手「%1$s」(id=%2$d)，并连带删除它名下的全部会话。\n此操作不可恢复。</string>
+    <string name="tool_preview_schedule_not_found">将删除任务 id=%1$d（未找到该任务）</string>
+    <string name="tool_preview_schedule_confirm">将删除定时任务「%1$s」(id=%2$d)，并取消其系统闹钟。\n此操作不可恢复。</string>
+    <string name="tool_preview_workspace_not_found">将删除本地工作区 id=%1$s（未找到）</string>
+    <string name="tool_preview_workspace_confirm">将删除本地工作区「%1$s」，并递归删除其目录内全部文件。\n此操作不可恢复。</string>
+    <string name="tool_preview_workspace_orphan_not_found">将删除孤儿目录 %1$s（未找到）</string>
+    <string name="tool_preview_workspace_orphan_confirm">将删除孤儿目录「%1$s」（不属于任何已注册工作区），并递归删除其中全部文件。\n此操作不可恢复。</string>
+    <string name="tool_preview_directory_confirm">将递归删除目录「%1$s」（直接下级：%2$d 个文件、%3$d 个子目录）。\n目录删除无法回滚。</string>
+    <string name="chat_long_text_file_prefix">长文本</string>
+    <string name="token_stats_export_csv_chooser">导出 Token 统计 CSV</string>
+    <string name="backup_plain_restore_title">确认从备份恢复？</string>
+    <string name="backup_plain_restore_body">恢复会覆盖当前全部会话、消息与设置（不可撤销）。备份中的脱敏密钥不会写回，恢复后需重填 API Key / MCP 鉴权头；恢复的 Shell 定时任务将默认停用，需手动检查后再启用。</string>
+    <string name="backup_plain_restore_confirm">确认恢复</string>
+</resources>

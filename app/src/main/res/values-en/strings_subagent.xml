@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subcard_canceled">Canceled</string>
+
+    <!-- Shared ToolPickerBottomSheet filters & badges -->
+    <string name="tool_picker_filter_all">All (%1$d)</string>
+    <string name="tool_picker_filter_selected">Selected (%1$d)</string>
+    <string name="tool_picker_filter_readonly">Read-only (%1$d)</string>
+    <string name="tool_picker_badge_readonly">Read-only</string>
+    <string name="tool_picker_empty">No matching tools</string>
+
+    <!-- SubAgentScreen refactored groups & summaries -->
+    <string name="sub_group_basic">Basics &amp; Defaults</string>
+    <string name="sub_group_limits">Limits &amp; Team Budget</string>
+    <string name="sub_basic_hint">Sub-agents can use a faster or cheaper model; leave empty to follow the current chat model. Sub-agents cannot spawn sub-agents, so spawn_agent is excluded.</string>
+    <string name="sub_use_global_tools_count">Using globally enabled tools (%1$d)</string>
+    <string name="sub_custom_tools_title">Customize available tools</string>
+    <string name="sub_custom_tools_summary">%1$d / %2$d selected · Tap to search and adjust</string>
+    <string name="sub_concurrency_count">Up to %1$d</string>
+
+    <!-- On-demand role templates (lightweight inspect & delete) -->
+    <string name="sub_roles_summary_total">%1$d roles</string>
+    <string name="sub_roles_summary_with_dist">%1$d roles (%2$d from skill packs)</string>
+    <string name="sub_roles_managed_hint">Roles come from skill packs (agents/*.md) or AI chat configuration. Tap to inspect details or remove custom roles.</string>
+    <string name="sub_roles_detail_tools">Tool access</string>
+    <string name="sub_roles_detail_tools_follow">Follows global enabled tools</string>
+    <string name="sub_roles_detail_prompt">Prompt suffix</string>
+    <string name="sub_roles_detail_prompt_empty">(No prompt suffix)</string>
+    <string name="sub_roles_close">Close</string>
+    <string name="sub_team_budget_hint_v2">Total budget for run_team; at 80% the members are asked to wrap up rather than being cut off. When set to Unlimited it stays unlimited and ignores any budget value passed by the caller.</string>
+</resources>

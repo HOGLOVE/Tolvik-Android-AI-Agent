@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Token 统计页「单条删除调用记录」新增文案。
+  不放 strings.xml：新文案单独建片，避免与既有键混在一起难审。
+-->
+<resources>
+    <!-- 每条调用记录行尾的删除按钮（无障碍标签）。 -->
+    <string name="stats_delete_one">删除这条调用记录</string>
+    <!-- 「调用记录」section header 行尾的范围删除按钮（无障碍标签）。 -->
+    <string name="stats_delete_range">删除当前范围的调用记录</string>
+</resources>

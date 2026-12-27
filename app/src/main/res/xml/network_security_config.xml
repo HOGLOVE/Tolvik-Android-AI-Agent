@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 平台层为什么保持 true：
+         本地/自建模型服务（ollama / llama.cpp / LM Studio 等）常以明文 HTTP 暴露在局域网，
+         这里放行明文以便连接自建地址。
+
+         真正的收紧在应用层（com.mobileagent.agent.tools.CleartextGuard）：
+         本文件是静态 XML，cleartextTrafficPermitted 只能整体开/关，无法按「用户配置的主机」
+         动态放行；而整体设 false 会把自建模型一起掐掉。所以策略是——
+         **默认只允许 HTTPS，明文请求必须由用户在「供应商设置 → 允许明文 HTTP 的主机」里
+         显式添加主机**，由 CleartextGuard 的 network interceptor 逐跳判定，
+         未放行的 http:// 会以 IOException 拒绝（含 3xx 重定向之后的每一跳）。
+         换句话说：这里放行是为了不阻断自建模型，用户可见的边界由应用层决定。 -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

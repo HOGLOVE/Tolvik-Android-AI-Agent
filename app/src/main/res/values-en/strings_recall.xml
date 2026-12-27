@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recall_group_title">Memory recall</string>
+    <string name="recall_hint">Only the most relevant memories are sent each turn instead of all of them. These three settings decide what counts as relevant.</string>
+    <string name="recall_topk">Max memories injected</string>
+    <string name="recall_topk_value">%1$d</string>
+    <string name="recall_quota">Max per category</string>
+    <string name="recall_quota_value">%1$d</string>
+    <string name="recall_quota_hint">Keeps a single category (e.g. preferences) from taking every slot, so project facts still get through.</string>
+    <string name="recall_budget">Injection character budget</string>
+    <string name="recall_budget_value">%1$d chars</string>
+    <string name="recall_budget_hint">Whole entries are added until the budget runs out; an entry that does not fit is skipped, never cut in half. One long memory can eat the entire context — this caps that.</string>
+    <string name="recall_order_title">Category priority</string>
+    <string name="recall_order_hint">Earlier categories win ties when scores are equal.</string>
+    <string name="recall_order_up">Move up</string>
+    <string name="recall_order_down">Move down</string>
+    <string name="recall_order_reset">Reset to default order</string>
+    <string name="recall_triggers_title">Trigger words</string>
+    <string name="recall_triggers_hint">Memories matching a trigger word rank highest. One category per line, as "category: word1, word2".</string>
+    <string name="recall_triggers_invalid">Line %1$d is malformed; expected "category: word1, word2"</string>
+    <string name="recall_triggers_cat_unknown">Unknown category "%1$s"; available: %2$s</string>
+    <string name="recall_preview">Preview which memories match</string>
+    <string name="recall_preview_title">Simulate with this input</string>
+    <string name="recall_preview_empty">(No memories would be injected)</string>
+    <string name="recall_preview_score">%1$.2f</string>
+    <string name="recall_preview_inject_toggle">Show the exact injected text</string>
+    <string name="recall_preview_inject_hint">This is exactly what the request contains; the numbers are the citation anchors, and the preview is generated from the same code as the live injection.</string>
+
+    <string name="recall_presets_title">Recall presets</string>
+    <string name="recall_presets_hint">Save these four settings as a preset and switch between them per situation.</string>
+    <string name="recall_presets_save">Save as preset</string>
+    <string name="recall_presets_name">Preset name</string>
+    <string name="recall_presets_applied">Applied "%1$s"</string>
+    <string name="recall_presets_delete_title">Delete preset</string>
+    <string name="recall_presets_delete_msg">"%1$s" will be deleted. Your current recall settings stay unchanged.</string>
+</resources>

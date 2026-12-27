@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_entry_title">意见反馈</string>
+    <string name="feedback_entry_subtitle">通过 GitHub 或邮件提交建议与问题</string>
+    <string name="feedback_dialog_title">意见反馈</string>
+    <string name="feedback_dialog_desc">点击下方任一方式即可复制到剪贴板：</string>
+    <string name="feedback_copy_github_title">复制 GitHub 反馈地址</string>
+    <string name="feedback_copy_email_title">复制反馈邮箱</string>
+    <string name="feedback_copied_github">已复制 GitHub 反馈地址</string>
+    <string name="feedback_copied_email">已复制反馈邮箱</string>
+    <string name="feedback_dialog_close">关闭</string>
+</resources>

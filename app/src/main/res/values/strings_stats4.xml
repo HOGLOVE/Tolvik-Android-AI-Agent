@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Token 统计页「按分组删除」的文案（1.19.0）。
+  与 strings_stats3.xml 分开：那片是「删记录」，这片是「删某个供应商/模型分组」，
+  确认弹窗的措辞也不同（按分组名与调用次数说话）。不放 strings.xml。
+-->
+<resources>
+    <!-- 分组行上删除按钮的无障碍描述。 -->
+    <string name="stats3_group_delete">删除该分组</string>
+
+    <!-- 分组删除的确认弹窗标题。 -->
+    <string name="stats3_group_delete_title">删除该分组</string>
+
+    <!-- 分组删除的确认弹窗正文；%1$s = 分组名，%2$d = 该分组调用次数。 -->
+    <string name="stats3_group_delete_desc">将删除「%1$s」分组的调用记录（%2$d 次调用）。只清记录列表：总消耗、请求次数、趋势与分组仍保留历史累计，其它分组不受影响。</string>
+</resources>

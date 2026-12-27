@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  思考块折叠标题在没有可信耗时时的退路文案（原「思考了 0.0 秒」）。
+  不放 strings.xml：沿用「新文案单独建片」的约定。
+-->
+<resources>
+    <!-- 思考耗时缺失或小到无法计秒时，只显示「思考了」，不带秒数。 -->
+    <string name="msg_reasoning_brief">思考了</string>
+    <!-- 思考还在流式输出：标题固定为「思考中…」，正文随每个 delta 实时增长。 -->
+    <string name="msg_reasoning_streaming">思考中…</string>
+    <!-- Anthropic redacted_thinking 块无明文时的占位提示。 -->
+    <string name="msg_reasoning_redacted">（包含加密思考内容）</string>
+</resources>

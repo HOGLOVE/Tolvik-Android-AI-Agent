@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 记忆检索（MemorySelector）的可视化配置。独立文件，不改 strings.xml。 -->
+<resources>
+    <string name="recall_group_title">记忆检索</string>
+    <string name="recall_hint">每轮只把最相关的几条记忆发给模型，不再全量注入。下面三项决定「哪些算相关」。</string>
+    <string name="recall_topk">最多注入条数</string>
+    <string name="recall_topk_value">%1$d 条</string>
+    <string name="recall_quota">同一类别最多</string>
+    <string name="recall_quota_value">%1$d 条</string>
+    <string name="recall_quota_hint">防止「偏好」这一类把名额吃满，让项目事实、环境兼容类记忆挤不进来。</string>
+    <string name="recall_budget">注入字符预算</string>
+    <string name="recall_budget_value">%1$d 字符</string>
+    <string name="recall_budget_hint">按整条累加，放不下的直接跳过（不截半条）。一条几千字的长记忆就能吃光整个上下文，预算管的就是这个上限。</string>
+    <string name="recall_order_title">类别优先级</string>
+    <string name="recall_order_hint">靠前的类别在打分相同时优先注入。</string>
+    <string name="recall_order_up">上移</string>
+    <string name="recall_order_down">下移</string>
+    <string name="recall_order_reset">恢复默认顺序</string>
+    <string name="recall_triggers_title">触发词</string>
+    <string name="recall_triggers_hint">命中触发词的记忆优先级最高。每行一个类别，格式「类别: 词1、词2」。</string>
+    <string name="recall_triggers_invalid">第 %1$d 行格式不对，应为「类别: 词1、词2」</string>
+    <string name="recall_triggers_cat_unknown">未知类别「%1$s」，可用：%2$s</string>
+    <string name="recall_preview">查看本轮会注入哪几条</string>
+    <string name="recall_preview_title">按当前输入模拟</string>
+    <string name="recall_preview_empty">（没有会被注入的记忆）</string>
+    <string name="recall_preview_score">%1$.2f</string>
+    <string name="recall_preview_inject_toggle">展开将注入的原文</string>
+    <string name="recall_preview_inject_hint">线上请求里就是这段文字，编号即引用锚点；预览与线上同源，不会各自漂移。</string>
+
+    <string name="recall_presets_title">检索模板</string>
+    <string name="recall_presets_hint">把当前这四项配置存成一套，场景切换时一键套用。</string>
+    <string name="recall_presets_save">存为模板</string>
+    <string name="recall_presets_name">模板名</string>
+    <string name="recall_presets_applied">已套用「%1$s」</string>
+    <string name="recall_presets_delete_title">删除模板</string>
+    <string name="recall_presets_delete_msg">「%1$s」将被删除，当前检索配置保持不变。</string>
+</resources>

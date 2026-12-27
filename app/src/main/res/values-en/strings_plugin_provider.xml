@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_provider_unnamed">Unnamed plugin provider</string>
+    <string name="plugin_provider_desc_title">Plugin provider</string>
+    <string name="plugin_provider_desc_body">This provider is provided by a plugin. Accounts, upstream URLs and auth live in the plugin config; the host does not store API keys. Install, enable, disable and uninstall are handled on the Extensions page.</string>
+    <string name="plugin_provider_open_config">Open plugin config (accounts / settings)</string>
+    <string name="plugin_provider_unavailable">The plugin is disabled, untrusted, or not installed. Its provider settings are preserved and will be available again when the plugin is restored.</string>
+    <string name="plugin_provider_models_title">Models</string>
+    <string name="plugin_provider_fetch_models">Fetch</string>
+    <string name="plugin_provider_fetching">Fetching…</string>
+    <string name="plugin_provider_models_empty">No model list yet. Tap Fetch.</string>
+    <string name="plugin_provider_current_model">Current model: %1$s</string>
+    <string name="plugin_provider_config_title">Plugin config</string>
+    <string name="plugin_provider_testing">Testing…</string>
+    <string name="plugin_provider_test_ok">OK (%1$d ms)</string>
+    <string name="plugin_provider_section">Plugin providers</string>
+</resources>

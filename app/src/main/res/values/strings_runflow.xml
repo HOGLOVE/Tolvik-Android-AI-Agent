@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 执行过程：相邻同类步骤合并行（%1$d = 步数） -->
+    <string name="runflow_group_read">读取了 %1$d 个文件</string>
+    <string name="runflow_group_write">写入了 %1$d 个文件</string>
+    <string name="runflow_group_edit">编辑了 %1$d 处</string>
+    <string name="runflow_group_list">查看了 %1$d 个目录</string>
+    <string name="runflow_group_search">搜索了 %1$d 次</string>
+    <string name="runflow_group_shell">运行了 %1$d 条命令</string>
+    <string name="runflow_group_web">请求了 %1$d 个网址</string>
+
+    <!-- 最终回答下方的产出文件清单 -->
+    <string name="runflow_outputs_title">本次产出 · %1$d 个文件</string>
+    <string name="runflow_outputs_written">写入</string>
+    <string name="runflow_outputs_edited">已编辑</string>
+    <string name="runflow_outputs_more">再显示最多 %1$d 个（剩余 %2$d 个）</string>
+    <string name="runflow_outputs_copied">已复制路径</string>
+</resources>

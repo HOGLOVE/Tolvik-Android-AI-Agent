@@ -1,0 +1,13 @@
+<!--
+  通知卡片里的「停止」按钮图标（单色，运行时用 setColorFilter 上强调色）。
+  形状用实心圆角方块：在小尺寸（24dp）下比「叉号」更容易一眼认出是停。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,8 m2,0 h4 a2,2 0 0 1 2,2 v4 a2,2 0 0 1 -2,2 h-4 a2,2 0 0 1 -2,-2 v-4 a2,2 0 0 1 2,-2 z" />
+</vector>

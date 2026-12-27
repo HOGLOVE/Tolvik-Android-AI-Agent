@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 执行节奏档位（PerfMode）相关文案；新文件，不动 values/strings.xml。 -->
+<resources>
+    <string name="perfmode_picker_title">执行节奏</string>
+    <string name="perfmode_fast">快速</string>
+    <string name="perfmode_fast_desc">工具并行执行，速度最快</string>
+    <string name="perfmode_gentle">温和</string>
+    <string name="perfmode_gentle_desc">并行降到 2，工具之间稍作停顿</string>
+    <string name="perfmode_slow">慢速</string>
+    <string name="perfmode_slow_desc">强制串行，工具之间停顿拉长</string>
+    <string name="perfmode_cost_hint">慢速模式下总耗时可能增加数倍</string>
+    <string name="perfmode_cd">执行节奏</string>
+</resources>

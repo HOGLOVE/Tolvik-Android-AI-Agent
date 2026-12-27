@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English copy of values/strings_records.xml. Key set must match one-to-one. -->
+<resources>
+    <!-- Page title / settings entry title. -->
+    <string name="records_title">Tool call records</string>
+    <!-- Settings entry subtitle. -->
+    <string name="records_subtitle">Review, filter and export every tool call</string>
+
+    <!-- Session filter dropdown: no filtering. -->
+    <string name="records_filter_all_sessions">All sessions</string>
+    <!-- Failed-only switch. -->
+    <string name="records_filter_failed">Failed only</string>
+    <!-- Tool name search placeholder. -->
+    <string name="records_search_hint">Search tool name</string>
+    <!-- Count line: shown / total. -->
+    <string name="records_count">Showing %1$d / %2$d</string>
+
+    <!-- Top bar clear button (accessibility label). -->
+    <string name="records_clear">Clear</string>
+    <!-- Clear confirmation title. -->
+    <string name="records_clear_title">Clear records</string>
+    <!-- Clear confirmation body (%1$d = number of records in the current filter). -->
+    <string name="records_clear_message">This deletes %1$d records in the current filter and cannot be undone. Continue?</string>
+    <!-- Clear confirmation confirm button. -->
+    <string name="records_clear_confirm">Clear</string>
+
+    <!-- Top bar export button (accessibility label). -->
+    <string name="records_export">Export</string>
+    <!-- Export menu: plain text. -->
+    <string name="records_export_text">Export as text</string>
+    <!-- Export menu: JSON. -->
+    <string name="records_export_json">Export as JSON</string>
+    <!-- Export menu: export the filtered conversation as Markdown (WP-3.1). -->
+    <string name="records_export_session_md">Export conversation as Markdown</string>
+    <!-- Export menu: export the filtered conversation as JSON (WP-3.1). -->
+    <string name="records_export_session_json">Export conversation as JSON</string>
+    <!-- Hint when no specific conversation is selected for export. -->
+    <string name="records_export_session_hint">Select a conversation in the filter above first</string>
+    <!-- Conversation export in progress (accessibility and progress hint). -->
+    <string name="records_export_session_busy">Exporting conversation...</string>
+    <!-- Cancel conversation export button. -->
+    <string name="records_export_session_cancel">Cancel export</string>
+    <!-- Conversation export succeeded (%1$d = number of messages exported). -->
+    <string name="records_export_session_done">Exported %1$d messages</string>
+    <!-- Conversation export failed (%1$s = reason). -->
+    <string name="records_export_session_failed">Conversation export failed: %1$s</string>
+    <!-- Conversation export was cancelled. -->
+    <string name="records_export_session_cancelled">Conversation export cancelled</string>
+    <!-- Share sheet subject / title. -->
+    <string name="records_export_subject">Tolvik tool call records</string>
+    <!-- First line of the exported text. -->
+    <string name="records_export_header"># Tolvik tool call records</string>
+    <!-- Prefix of the args line in the exported text. -->
+    <string name="records_export_args_label">Args: </string>
+    <!-- Prefix of the result line in the exported text. -->
+    <string name="records_export_result_label">Result: </string>
+
+    <!-- Empty list hint. -->
+    <string name="records_empty">No records match the current filter</string>
+    <!-- Item status: success. -->
+    <string name="records_item_ok">OK</string>
+    <!-- Item status: failure. -->
+    <string name="records_item_failed">Failed</string>
+    <!-- Item elapsed time (%1$d = milliseconds). -->
+    <string name="records_item_elapsed">%1$d ms</string>
+    <!-- Item argument summary (%1$s = truncated argument JSON). -->
+    <string name="records_item_args">Args: %1$s</string>
+    <!-- Item result summary (%1$s = truncated result text). -->
+    <string name="records_item_result">Result: %1$s</string>
+
+    <!-- Decision source: globally allowed, executed directly. -->
+    <string name="records_decision_auto_allow">Auto allowed</string>
+    <!-- Decision source: user tapped allow once. -->
+    <string name="records_decision_user_allow">Allowed once</string>
+    <!-- Decision source: always allow for this run. -->
+    <string name="records_decision_session_allow">Always allowed this run</string>
+    <!-- Decision source: user tapped deny. -->
+    <string name="records_decision_user_deny">User denied</string>
+    <!-- Decision source: unattended or globally disabled auto deny. -->
+    <string name="records_decision_auto_deny">Auto denied</string>
+    <!-- Decision source: confirmation shown but result not recorded. -->
+    <string name="records_decision_ask">Confirmed (not recorded)</string>
+    <!-- Decision source: historical row (v27 and earlier) has no record. -->
+    <string name="records_decision_unknown">Not recorded</string>
+</resources>

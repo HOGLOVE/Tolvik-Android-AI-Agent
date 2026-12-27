@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  消息气泡下方元信息行（token 用量 / 速度 / 耗时）新增文案。
+  不放 strings.xml：那条约定要求新文案单独建片，避免与既有键混在一起难审。
+-->
+<resources>
+    <!-- 命中缓存的输入 token，已含在输入总量内，不重复计入。 -->
+    <string name="msg_meta_cached">缓存</string>
+    <string name="msg_meta_memories">记忆 %1$d</string>
+    <string name="msg_meta_toggle_cd">查看 token 统计</string>
+</resources>

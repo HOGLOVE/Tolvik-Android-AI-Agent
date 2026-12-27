@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 容器兼容模式（B 阶段）：文案分片，单独文件便于合并/回滚，不改 strings.xml -->
+<resources>
+    <string name="linux_compat_group">兼容性</string>
+    <string name="linux_compat_title">容器兼容模式</string>
+    <string name="linux_compat_subtitle">自动注入兼容 shim，修掉容器内 accept / 删目录被拦截的缺陷（JVM 服务端、busybox nc -l、JDK 删目录）。关闭则回退旧行为。</string>
+    <string name="linux_compat_shim_ready">shim：已释放到 rootfs（%1$s）</string>
+    <string name="linux_compat_shim_missing">shim：未释放（打开本开关或重建环境会自动补写）</string>
+    <string name="linux_compat_msg_on">容器兼容模式已开启（对新开的终端与命令生效）</string>
+    <string name="linux_compat_msg_off">容器兼容模式已关闭，已回退旧行为</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 插件完整性校验（SHA-256）相关文案；键集须与 values-en/strings_plugin_security.xml 保持一致。 -->
+<resources>
+    <string name="plugin_sec_sha256_title">完整性校验</string>
+    <string name="plugin_sec_sha256_short">SHA-256：%1$s…</string>
+    <string name="plugin_sec_sha256_full">完整值：%1$s</string>
+    <string name="plugin_sec_expand_on">展开完整校验值</string>
+    <string name="plugin_sec_expand_off">收起完整校验值</string>
+</resources>

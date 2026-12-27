@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UX batch 1 strings: collapsible "Advanced" section on the settings home. Same-key entries override values/strings.xml. -->
+<resources>
+    <string name="settings_advanced_title">Advanced</string>
+    <string name="settings_advanced_subtitle">Less-used settings, expand on demand</string>
+    <string name="settings_advanced_expand">Expand advanced settings</string>
+    <string name="settings_advanced_collapse">Collapse advanced settings</string>
+
+    <!-- Quoted reply -->
+    <string name="msg_actions_quote">Quote</string>
+    <string name="chat_quote_prefix">Replying to</string>
+    <string name="chat_quote_from_me">you</string>
+    <string name="chat_quote_from_ai">AI</string>
+    <string name="chat_quote_remove">Remove quote</string>
+
+    <!-- Composer "+" panel -->
+    <string name="composer_plus_title">More</string>
+    <string name="composer_plus_prompts">Prompts</string>
+    <string name="composer_plus_quote">Quote last reply</string>
+    <string name="chat_quote_no_reply">No reply to quote in this session yet</string>
+
+    <!-- Paper Signal icon-only composer: labels are for screen readers, not visible UI text. -->
+    <string name="composer_cd_input">Message input</string>
+    <string name="composer_cd_model">Choose model: %1$s</string>
+    <string name="composer_cd_options">Execution options</string>
+    <string name="composer_cd_options_active">Execution options, active: %1$s</string>
+
+    <string name="composer_cd_plus_voice_active">More actions; voice input active</string>
+    <string name="composer_cd_plus_voice_busy">More actions; processing voice input</string>
+
+    <!-- Tool confirmation sheet: diff preview for file tools -->
+    <string name="chat_confirm_tool_diff">Changes preview</string>
+
+    <!-- Quick prompts -->
+    <string name="quick_prompt_title">Quick prompts</string>
+    <string name="quick_prompt_empty">No quick prompts yet. Tap "Manage" below to add one.</string>
+    <string name="quick_prompt_manage">Manage quick prompts</string>
+    <string name="settings_quick_prompts_title">Quick prompts</string>
+    <string name="settings_quick_prompts_subtitle">Insert quickly from the chat "+" panel</string>
+    <string name="quick_prompt_manage_desc">Insert quickly from chat "+" → Prompts</string>
+    <string name="quick_prompt_editor_title">Add new</string>
+    <string name="quick_prompt_field_title">Title (optional)</string>
+    <string name="quick_prompt_field_body">Prompt text</string>
+    <string name="quick_prompt_add">Add</string>
+    <string name="dev_group_channels">Channels &amp; options</string>
+    <string name="dev_scripts_expand">Expand scripts</string>
+    <string name="dev_scripts_collapse">Collapse scripts</string>
+    <string name="term_pty_ready">Real PTY: interactive apps like vim / top work</string>
+    <string name="term_pty_missing">No PTY: interactive apps may misbehave</string>
+    <string name="linux_group_advanced">Advanced</string>
+    <string name="linux_advanced_expand">Expand advanced options</string>
+    <string name="linux_advanced_collapse">Collapse advanced options</string>
+    <string name="ext_plugin_source">Source: %1$s</string>
+    <string name="task_field_skill">Reference Skill</string>
+    <string name="task_pick_skill">Pick a Skill</string>
+    <string name="task_skill_none">None</string>
+    <!-- 1.21.14 Settings → Theme: global switch for the per-reply usage stats row -->
+    <string name="appearance_show_meta">Show usage stats</string>
+    <string name="appearance_show_meta_desc">Show tokens, cache, speed and duration under each reply</string>
+
+    <!-- Tool confirmation previews: the preview of five destructive/high-risk tools goes through PreviewStrings -->
+    <string name="tool_preview_settings_header">These settings will change (applied after you allow):</string>
+    <string name="tool_preview_settings_empty">(empty)</string>
+    <string name="tool_preview_settings_line">• %1$s: %2$s → %3$s</string>
+    <string name="tool_preview_settings_line_impact">• %1$s: %2$s → %3$s (%4$s)</string>
+    <string name="tool_preview_assistant_not_found">About to delete an assistant (not found)</string>
+    <string name="tool_preview_assistant_confirm">About to delete assistant \"%1$s\" (id=%2$d) together with all of its sessions.\nThis cannot be undone.</string>
+    <string name="tool_preview_schedule_not_found">About to delete task id=%1$d (not found)</string>
+    <string name="tool_preview_schedule_confirm">About to delete scheduled task \"%1$s\" (id=%2$d) and cancel its system alarm.\nThis cannot be undone.</string>
+    <string name="tool_preview_workspace_not_found">About to delete local workspace id=%1$s (not found)</string>
+    <string name="tool_preview_workspace_confirm">About to delete local workspace \"%1$s\" and recursively delete every file inside it.\nThis cannot be undone.</string>
+    <string name="tool_preview_workspace_orphan_not_found">About to delete orphan folder %1$s (not found)</string>
+    <string name="tool_preview_workspace_orphan_confirm">About to delete orphan folder \"%1$s\" (not referenced by any registered workspace) and recursively delete every file inside it.\nThis cannot be undone.</string>
+    <string name="tool_preview_directory_confirm">About to recursively delete directory \"%1$s\" (%2$d files and %3$d subdirectories at the top level).\nDirectory deletion cannot be rolled back.</string>
+    <string name="chat_long_text_file_prefix">long_text</string>
+    <string name="token_stats_export_csv_chooser">Export Token Stats CSV</string>
+    <string name="backup_plain_restore_title">Restore from backup?</string>
+    <string name="backup_plain_restore_body">Restoring will overwrite all current sessions, messages, and settings (cannot be undone). Redacted secrets are not restored—re-enter API keys and MCP auth headers afterward. Restored Shell scheduled tasks are disabled by default; review them before re-enabling.</string>
+    <string name="backup_plain_restore_confirm">Restore</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_cd_more">More actions</string>
+    <string name="chatstate_welcome_title">What would you like to get done today?</string>
+    <string name="chatstate_welcome_body">Start with a task. Add details as you go; the AI can use tools when needed.</string>
+    <string name="chatstate_task_code">Review or write code</string>
+    <string name="chatstate_task_research">Research and synthesize</string>
+    <string name="chatstate_task_files">Organize workspace files</string>
+    <string name="chatstate_task_plan">Break down a task</string>
+    <string name="chatstate_prompt_code">Review the current project, explain its structure, and identify the most valuable improvements.</string>
+    <string name="chatstate_prompt_research">Research this question, compare different viewpoints, and provide an evidence-based conclusion.</string>
+    <string name="chatstate_prompt_files">Inspect the current workspace, suggest a clearer file structure, and explain your recommendations.</string>
+    <string name="chatstate_prompt_plan">Break this goal into steps and show me the plan first. Wait for my approval before executing it.</string>
+    <string name="chatstate_unconfigured_title">Connect an AI model to get started</string>
+    <string name="chatstate_unconfigured_body">Open Settings to add a provider and model configuration before starting a conversation.</string>
+    <string name="chatstate_open_settings">Open Settings</string>
+</resources>

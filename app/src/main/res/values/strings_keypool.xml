@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_pool_saving">正在保存…</string>
+    <string name="key_pool_saved">密钥池已保存</string>
+    <string name="key_pool_save_failed">保存失败，请检查存储状态后重试</string>
+    <string name="key_pool_summary">Key 状态：共 %1$d 把 · 已启用 %2$d 把 · 当前可用 %3$d 把</string>
+    <string name="key_pool_summary_hint">“可用”表示当前已启用、已配置密钥且不在冷却期；最近一次 401 只会打标诊断，不单独判为不可用。最终能否调用仍以供应商响应为准。</string>
+    <string name="key_pool_priority_hint">优先级数值越小越先分配。使用每张卡片的“上移 / 下移”调整顺序，保存后生效。</string>
+    <string name="key_pool_empty_title">密钥池还是空的</string>
+    <string name="key_pool_empty_hint">在下方添加 API Key。添加后先保存，再测试连通性。</string>
+    <string name="key_pool_enabled">启用</string>
+    <string name="key_pool_edit">编辑</string>
+    <string name="key_pool_priority_order">优先级 # %1$d</string>
+    <string name="key_pool_move_up">上移</string>
+    <string name="key_pool_move_down">下移</string>
+    <string name="key_pool_save_before_test">这是尚未保存的修改，请先保存密钥池再测试。</string>
+    <string name="key_pool_view_details">详情</string>
+    <string name="key_pool_error_401">鉴权失败（HTTP 401）：供应商拒绝了这把 Key。请检查是否过期、被撤销、粘贴不完整，或不属于当前 Base URL 对应的账号。</string>
+    <string name="key_pool_error_403">权限不足（HTTP 403）：请检查账号权限、模型访问范围，以及供应商是否允许该 Key 调用此模型。</string>
+    <string name="key_pool_error_429">请求过于频繁或额度不足（HTTP 429）：请稍后重试，并检查供应商后台的额度和速率限制。</string>
+    <string name="key_pool_error_http">供应商返回 HTTP %1$d。打开详情查看错误信息。</string>
+    <string name="key_pool_error_detail_hint">连接测试失败。请检查网络、Base URL、API 路径和模型配置。</string>
+    <string name="key_pool_edit_title">编辑密钥</string>
+    <string name="key_pool_replace_secret">替换 API Key（可选）</string>
+    <string name="key_pool_keep_secret_hint">留空则保留当前已加密密钥</string>
+    <string name="key_pool_edit_hint">修改备注不会更改密钥。填写新 Key 将替换旧 Key，并清除这把 Key 的旧故障状态。</string>
+    <string name="key_pool_remove_title">移除这把 Key？</string>
+    <string name="key_pool_remove_confirm">将从当前密钥池移除“%1$s”。点击底部“保存 Key 池”后才会正式生效。</string>
+    <string name="key_pool_test_details_title">Key 测试详情</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 「待发送」队列：AI 执行期间用户发送的消息，任务结束自动续发 -->
+    <string name="chat_queue_title">待发送 %1$d 条</string>
+    <string name="chat_queue_clear">清空</string>
+    <string name="chat_queue_remove">取消这条待发送</string>
+</resources>

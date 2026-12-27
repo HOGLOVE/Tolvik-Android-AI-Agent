@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English copy of values/strings_chat_meta.xml. -->
+<resources>
+    <!-- Cached input tokens, already included in the input total; not counted twice. -->
+    <string name="msg_meta_cached">cached</string>
+    <string name="msg_meta_memories">%1$d memories</string>
+    <string name="msg_meta_toggle_cd">Show token stats</string>
+</resources>

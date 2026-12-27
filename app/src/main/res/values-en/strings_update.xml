@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_group_title">App updates</string>
+    <string name="update_check_title">Check for updates</string>
+    <string name="update_check_subtitle">Current version %1$s · via GitHub Releases</string>
+    <string name="update_checking_subtitle">Checking for updates…</string>
+    <string name="update_found_subtitle">New version v%1$s available</string>
+    <string name="update_auto_check_title">Auto-check on launch</string>
+    <string name="update_auto_check_subtitle">Checks silently at most once every 24 hours</string>
+    <string name="update_mirror_title">Download mirror (optional)</string>
+    <string name="update_mirror_default">Not set (direct GitHub)</string>
+    <string name="update_mirror_dialog_desc">HTTPS prefix only. Leave blank for direct GitHub downloads; automatically falls back to direct if mirror fails.</string>
+    <string name="update_mirror_invalid_hint">Enter a valid https:// mirror URL</string>
+    <string name="update_available_title">Update available: v%1$s</string>
+    <string name="update_no_notes">No release notes provided.</string>
+    <string name="update_action_download">Update now</string>
+    <string name="update_action_ignore">Ignore</string>
+    <string name="update_action_later">Later</string>
+    <string name="update_action_cancel">Cancel</string>
+    <string name="update_action_install">Install now</string>
+    <string name="update_action_ok">OK</string>
+    <string name="update_downloading_title">Downloading v%1$s</string>
+    <string name="update_verifying_title">Verifying package</string>
+    <string name="update_verifying_desc">Checking SHA-256 integrity and signing certificate…</string>
+    <string name="update_ready_title">v%1$s is ready to install</string>
+    <string name="update_ready_desc">Package integrity and signature verified. Installing will restart the app; make sure no active task is running.</string>
+    <string name="update_sig_mismatch_title">Cannot update in place</string>
+    <string name="update_up_to_date_title">Up to date</string>
+    <string name="update_up_to_date_desc">You are already on the latest version (v%1$s).</string>
+    <string name="update_error_title">Update failed</string>
+    <string name="update_permission_denied">Install unknown apps permission was not granted</string>
+    <string name="update_install_launch_failed">Failed to open installer: %1$s</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance settings: smooth output switch -->
+    <string name="appearance_smooth_stream">Smooth output</string>
+    <string name="appearance_smooth_stream_desc">Answers appear at a steady pace with a soft fade at the end and the view follows along. Off shows content as it arrives.</string>
+</resources>

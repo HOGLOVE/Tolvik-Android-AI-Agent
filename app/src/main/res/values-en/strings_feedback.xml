@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_entry_title">Feedback</string>
+    <string name="feedback_entry_subtitle">Submit suggestions or issues via GitHub or email</string>
+    <string name="feedback_dialog_title">Feedback</string>
+    <string name="feedback_dialog_desc">Tap an option below to copy it to your clipboard:</string>
+    <string name="feedback_copy_github_title">Copy GitHub feedback URL</string>
+    <string name="feedback_copy_email_title">Copy feedback email</string>
+    <string name="feedback_copied_github">Copied GitHub feedback URL</string>
+    <string name="feedback_copied_email">Copied feedback email</string>
+    <string name="feedback_dialog_close">Close</string>
+</resources>

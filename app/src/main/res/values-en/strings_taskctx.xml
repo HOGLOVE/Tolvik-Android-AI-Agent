@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for values/strings_taskctx.xml (1.10.3): the share-entry choice,
+  the session-drawer "unfinished" badge and its continue menu item.
+-->
+<resources>
+    <!-- Asked when shared content arrives while the current session already has history. -->
+    <string name="taskctx_share_title">Where should this go?</string>
+    <string name="taskctx_share_current">Current session</string>
+    <string name="taskctx_share_new">New session</string>
+    <string name="taskctx_share_current_desc">Bring the last unfinished task along so the AI can pick up where it left off</string>
+    <string name="taskctx_share_new_desc">Start fresh; the AI will pick up the last unfinished task automatically</string>
+
+    <!-- Interrupted sessions in the drawer. -->
+    <string name="taskctx_unfinished_badge">⚡unfinished</string>
+    <string name="taskctx_unfinished_desc">This session was stopped manually and is not finished yet</string>
+    <string name="taskctx_continue_with_context">Continue with this context</string>
+</resources>

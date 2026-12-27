@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Token 预算页（1.21.52，1.23.44 增加费用上限）的文案。
+
+  单独一个文件而不是塞进 strings.xml：strings.xml 体量已经很大，且这次改动
+  只涉及一个新页面，独立文件更便于回溯「哪一版加了什么文案」。
+-->
+<resources>
+    <string name="budget_title">用量与费用预算</string>
+    <string name="budget_entry_subtitle">每日 / 每会话上限与每日费用上限，超额前提示、超额后拦截</string>
+
+    <string name="budget_daily_label">每日上限（token）</string>
+    <string name="budget_session_label">每会话上限（token）</string>
+    <string name="budget_cost_label">每日费用上限（美元）</string>
+    <string name="budget_input_hint">0 或留空表示不限</string>
+    <string name="budget_cost_hint">例如 2.00；0 或留空表示不限</string>
+    <string name="budget_input_invalid">请输入非负整数；0 或留空表示不限</string>
+    <string name="budget_cost_invalid">请输入非负数字（如 2 或 2.50）；0 或留空表示不限</string>
+
+    <string name="budget_desc">达到上限后不再向模型发起请求，直接在会话里给一条提示。今日用量按本地自然日 0 点重置；会话用量从该会话第一条消息起累计。各项上限互相独立，任一超限即拦截。</string>
+    <string name="budget_cost_note">费用上限按设置里的模型单价折算，单价未填时不生效。</string>
+    <string name="budget_warn_note" formatted="false">今日用量达到上限的 80% 时，会在会话里提示一次（不拦截）。</string>
+
+    <string name="budget_usage_title">当前用量</string>
+    <string name="budget_usage_today">今日已用：%1$s</string>
+    <string name="budget_usage_cost">今日费用：%1$s</string>
+    <string name="budget_usage_session">最近会话已用：%1$s</string>
+    <string name="budget_usage_session_none">最近会话已用：—（还没有会话）</string>
+    <string name="budget_unlimited">不限</string>
+    <string name="budget_saved">已保存</string>
+
+    <string name="budget_clear">关闭全部上限</string>
+</resources>

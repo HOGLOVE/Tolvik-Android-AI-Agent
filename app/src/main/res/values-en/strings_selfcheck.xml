@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Device self-check report + Token stats chart axis labels (English).
+  Keep keys in sync with values/strings_selfcheck.xml.
+-->
+<resources>
+    <!-- %1$s = channel name (Root / Shizuku / Accessibility / None) -->
+    <string name="selfcheck_channel">Channel: %1$s</string>
+    <string name="selfcheck_failed">Result: failed — %1$s</string>
+    <!-- %1$s = capability list, joined with commas -->
+    <string name="selfcheck_capabilities">Capabilities: %1$s</string>
+    <string name="selfcheck_capabilities_none">None</string>
+    <string name="selfcheck_nodes_unread">UI tree: not read</string>
+    <string name="selfcheck_nodes_zero">UI tree: 0 nodes read (screen reading may be restricted by the system)</string>
+    <!-- %1$d = node count -->
+    <string name="selfcheck_nodes_count">UI tree: %1$d nodes read</string>
+    <string name="selfcheck_screenshot_failed">Screenshot: failed</string>
+    <string name="selfcheck_screenshot_unknown_size">Screenshot: saved %1$s (size unknown)</string>
+    <!-- %1$s = file name, %2$d = size in KB -->
+    <string name="selfcheck_screenshot_saved">Screenshot: saved %1$s (%2$d KB)</string>
+
+    <!-- Hour axis label on the token stats chart; %1$d = hour (0-23) -->
+    <string name="stats_axis_hour">%1$d:00</string>
+    <!-- Fallback group name when the model name is blank -->
+    <string name="stats_group_unknown_model">(unknown model)</string>
+</resources>

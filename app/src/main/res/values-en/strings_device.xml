@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Device automation extended strings (kept outside values/strings.xml) -->
+    <string name="dev_status_v2">Status &amp; readiness</string>
+    <string name="dev_badge_ready">Ready</string>
+    <string name="dev_badge_not_ready">Not ready</string>
+    <string name="dev_status_need_tool">Channel connected — turn on the device tool below to use it</string>
+    <string name="dev_status_need_channel">Enable Accessibility service or authorize Shizuku first</string>
+    <string name="dev_enable_tool">Allow AI to use device tool</string>
+    <string name="dev_enable_tool_desc">Lets the AI read the screen and tap/swipe, type text, press system keys, launch apps, and take screenshots (off by default)</string>
+    <string name="dev_a11y_title">Accessibility service</string>
+    <string name="dev_a11y_state_connected">Connected</string>
+    <string name="dev_a11y_state_disconnected">Not connected</string>
+    <string name="dev_open_a11y_action">Enable</string>
+    <string name="dev_a11y_settings_action">Settings</string>
+    <string name="dev_request_shizuku_v2">Authorize</string>
+    <string name="dev_shizuku_missing_v2">Shizuku not detected; install and start it first (or use Accessibility)</string>
+    <string name="dev_scripts_summary_recording">Recording AI actions…</string>
+    <string name="dev_scripts_summary_count">%1$d saved scripts</string>
+    <string name="dev_scripts_summary_empty">Record AI actions for one-tap replay</string>
+    <string name="dev_no_scripts_v2">No saved scripts yet</string>
+    <string name="dev_delete_script_title">Delete script</string>
+    <string name="dev_delete_script_confirm">Delete script "%1$s"? This cannot be undone.</string>
+</resources>

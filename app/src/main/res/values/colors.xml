@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通知卡片强调色：进度条与停止图标共用。App 主题未定义强调色，这里取一套中性靛蓝，
+         与 Compose 侧主题色无绑定关系（通知走系统 context，读不到 Compose 配色）。 -->
+    <color name="notif_accent">#FF5B5BD6</color>
+    <!-- 卡片文字色：卡片本身透明底，字色必须与系统通知背景亮度相反，故给出 night 一套 -->
+    <color name="notif_text_primary">#FF1A1A1E</color>
+    <color name="notif_text_secondary">#FF6B6B75</color>
+</resources>

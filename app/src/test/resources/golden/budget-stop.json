@@ -1,0 +1,1 @@
+{"events":"Round(1/4)\nFinished(2)","requests":"","messages":"msg(1) user status=ok createdAt=1700000001000 content=预算用完了\nmsg(2) assistant status=ok createdAt=1700000004000 content=（今日 Token 预算已用完（已用 100 / 上限 1），本次未向模型发起请求。可在 设置 → 高级 → Token 预算 里调整或关闭上限；今日用量在本地自然日 0 点重置。）","cancelled":"-"}

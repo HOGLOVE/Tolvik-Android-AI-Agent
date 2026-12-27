@@ -1,0 +1,77 @@
+name: Bug Report / 问题反馈
+description: 报告软件缺陷或异常行为 / Report a bug or unexpected behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！提交前请先搜索是否已有相同 Issue，并确保日志和截图中**不包含**任何 API Key、Token 或隐私数据。
+        Thanks for reporting a bug! Please remove any API keys, tokens, or personal data from logs/screenshots before submitting.
+
+  - type: input
+    id: version
+    attributes:
+      label: Tolvik 版本 / App Version
+      description: 可在「设置 → 关于」查看，或填写 Git Commit SHA
+      placeholder: "例如 1.0.0 (283)"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备与 Android 版本 / Device & Android Version
+      placeholder: "例如 Pixel 8 / Android 15 (arm64-v8a)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及模块 / Affected Area
+      options:
+        - 对话与模型供应商 / Chat & LLM Providers
+        - 工具调用与子代理 / Tools & Sub-Agents
+        - 插件与 MCP / Plugins & MCP
+        - 内置 Linux (PRoot) / Embedded Linux
+        - 浏览器与设备自动化 / Browser & Device Automation
+        - 备份、同步与存储 / Backup & Storage
+        - UI 与设置 / UI & Settings
+        - 构建与 CI / Build & CI
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 观察到 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为与实际行为 / Expected vs. Actual Behavior
+      placeholder: "描述你预期的结果，以及实际发生了什么。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或堆栈信息（请先脱敏）/ Logs (Redacted)
+      render: text
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认 / Pre-submission Checklist
+      options:
+        - label: 我已确认日志与截图中不包含 API Key、Token、Cookie 等敏感信息 / I have redacted all secrets and personal data.
+          required: true

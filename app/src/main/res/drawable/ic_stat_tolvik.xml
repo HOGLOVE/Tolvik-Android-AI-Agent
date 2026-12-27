@@ -1,0 +1,20 @@
+<!--
+  通知栏小图标（单色，纯白 alpha）。
+  系统会把除 alpha 之外的颜色全部丢掉再自行着色，所以这里只关心形状：
+  与 App 图标同源的六边形环 + 中心点。不要加渐变/多色，保持可辨识即可。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 外六边形环（evenOdd 镂出内六边形） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2 L20.66,7 L20.66,17 L12,22 L3.34,17 L3.34,7 Z M12,6.4 L16.79,9.2 L16.79,14.8 L12,17.6 L7.21,14.8 L7.21,9.2 Z" />
+    <!-- 中心点 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,9.9 A2.1,2.1 0 1,1 11.99,9.9 Z" />
+</vector>

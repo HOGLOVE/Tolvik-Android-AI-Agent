@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Diagnostics batch (1.20.0): log share + context breakdown + model connection test -->
+<resources>
+    <string name="logs_share">Share log</string>
+    <string name="prov_test_connection">Test</string>
+    <string name="prov_testing">Testing…</string>
+    <string name="prov_test_ok">Connected in %1$d ms</string>
+    <string name="msg_test_need_config">Fill in Base URL and model name first</string>
+</resources>

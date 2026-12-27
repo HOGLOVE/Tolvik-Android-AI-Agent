@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English copy of values/strings_stats.xml. -->
+<resources>
+    <!-- Accessibility label for the per-row delete button in the call-record list. -->
+    <string name="stats_delete_one">Delete this call record</string>
+
+    <!-- Accessibility label for the range delete button in the call-record section header. -->
+    <string name="stats_delete_range">Delete all call records in the current range</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_attach_title">Reclaim chat attachments</string>
+    <string name="settings_attach_used">Reclaimable: %1$s</string>
+    <string name="settings_attach_none">No unreferenced attachments</string>
+    <string name="settings_attach_dialog_desc">Deletes attachment copies no longer referenced by any chat message (%1$s).\nImages and files still in use are kept.</string>
+    <string name="settings_attach_dialog_none">No unreferenced attachments to reclaim.</string>
+</resources>

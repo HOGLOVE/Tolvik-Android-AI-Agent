@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="sub_kill">Stop</string>
+    <string name="sub_kill_confirm_title">Stop this subagent?</string>
+    <string name="sub_kill_confirm_body">The running tool call will be cancelled and its conclusion will not be returned to the main agent.</string>
+    <string name="sub_killed">Stopped</string>
+    <string name="sub_unlimited_warn">"Unlimited" may let the model fire many requests at once, causing high concurrency and cost.</string>
+
+    <string name="snap_title">Change history</string>
+    <string name="snap_subtitle">Last %1$d workspace writes; roll back one step at a time</string>
+    <string name="snap_empty">No records yet. Entries appear after the AI writes, edits or deletes a file.</string>
+    <string name="snap_rollback">Roll back this step</string>
+    <string name="snap_rollback_confirm">Restore %1$s to its state before this change?</string>
+    <string name="snap_rollback_created">This change created %1$s; rolling back deletes the file.</string>
+    <string name="snap_rollback_deleted">This change deleted %1$s; rolling back recreates it.</string>
+    <string name="snap_rollback_done">Rolled back %1$s</string>
+    <string name="snap_rollback_failed">Rollback failed: %1$s</string>
+    <string name="snap_clear">Clear history</string>
+    <string name="snap_cleared">History cleared</string>
+    <string name="snap_other_workspace">This entry belongs to workspace "%1$s"; switch to it first</string>
+</resources>

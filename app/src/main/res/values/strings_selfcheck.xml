@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设备通道自检报告 + Token 统计图表轴标签的本地化文案。
+  这两个地方原来是硬编码中文（DeviceSelfCheck / TokenStats 的纯函数里），
+  抽成带占位符的字符串资源，由调用方注入，纯函数仍可单测。
+-->
+<resources>
+    <!-- %1$s = 通道名（Root / Shizuku / 无障碍 / 无） -->
+    <string name="selfcheck_channel">通道：%1$s</string>
+    <string name="selfcheck_failed">结果：失败 —— %1$s</string>
+    <!-- %1$s = 能力列表，顿号连接 -->
+    <string name="selfcheck_capabilities">能力：%1$s</string>
+    <string name="selfcheck_capabilities_none">无</string>
+    <string name="selfcheck_nodes_unread">控件树：未读取</string>
+    <string name="selfcheck_nodes_zero">控件树：读到 0 个控件（读屏可能被系统限制）</string>
+    <!-- %1$d = 控件数量 -->
+    <string name="selfcheck_nodes_count">控件树：读到 %1$d 个控件</string>
+    <string name="selfcheck_screenshot_failed">截屏：失败</string>
+    <string name="selfcheck_screenshot_unknown_size">截屏：已保存 %1$s（大小未知）</string>
+    <!-- %1$s = 文件名，%2$d = 大小（KB） -->
+    <string name="selfcheck_screenshot_saved">截屏：已保存 %1$s（%2$d KB）</string>
+
+    <!-- Token 统计趋势图的小时轴标签；%1$d = 小时（0-23） -->
+    <string name="stats_axis_hour">%1$d时</string>
+    <!-- 模型名称为空时的分组回退名 -->
+    <string name="stats_group_unknown_model">(未知模型)</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_share_chooser">Share message</string>
+    <string name="nav_cache_cleared">Cleared %1$d KB</string>
+    <string name="nav_attach_reclaimed">Reclaimed %1$d KB</string>
+    <string name="nav_attach_none">No attachments to reclaim</string>
+</resources>

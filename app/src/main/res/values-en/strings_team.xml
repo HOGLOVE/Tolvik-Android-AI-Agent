@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for values/strings_team.xml (1.19.0).
+  Sub-agent role templates and team copy.
+-->
+<resources>
+    <string name="sub_group_roles">Role templates</string>
+    <string name="sub_roles_tool_count">%1$d tools</string>
+    <string name="sub_roles_field_model">Model</string>
+    <string name="sub_roles_model_follow_default">Follow the sub-agent model</string>
+    <string name="sub_roles_delete_desc">Delete role "%1$s"? Past runs are kept, but you can no longer dispatch work with this role.</string>
+
+    <string name="sub_roles_origin_user">Mine</string>
+    <string name="sub_roles_origin_distributed">From %1$s</string>
+    <string name="sub_roles_origin_distributed_unknown">From a skill pack</string>
+    <string name="sub_roles_origin_builtin">Built-in</string>
+    <string name="sub_roles_readonly_hint">This role comes from a skill pack and cannot be edited here. Edit agents/*.md inside the pack instead.</string>
+
+    <string name="subcard_title_with_role">Sub-agent · %1$s</string>
+    <string name="teamcard_title">Team · %1$s</string>
+    <string name="teamcard_untitled">Team task</string>
+    <string name="teamcard_members">%1$d members</string>
+    <string name="subcard_steps">%1$d steps</string>
+</resources>

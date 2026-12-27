@@ -1,0 +1,1 @@
+{"events":"Round(1/4)\nDelta(你好，我是助手。)\nUsage(10+5)\nFinished(2)","requests":"req[0] model=gpt-4o-mini stream=true no-tools roles=[system,user]","messages":"msg(1) user status=ok createdAt=1700000000000 content=你好\nmsg(2) assistant status=ok createdAt=1700000002000 content=你好，我是助手。","cancelled":"-"}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 写设置 / 切换模型失败时的可见提示 -->
+    <string name="chat_model_switch_failed">切换模型失败：%1$s</string>
+    <string name="settings_save_failed">保存设置失败：%1$s</string>
+</resources>

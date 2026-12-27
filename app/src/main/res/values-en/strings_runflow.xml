@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Run flow: merged rows for adjacent steps of the same kind (%1$d = count) -->
+    <string name="runflow_group_read">Read %1$d files</string>
+    <string name="runflow_group_write">Wrote %1$d files</string>
+    <string name="runflow_group_edit">Made %1$d edits</string>
+    <string name="runflow_group_list">Listed %1$d folders</string>
+    <string name="runflow_group_search">Searched %1$d times</string>
+    <string name="runflow_group_shell">Ran %1$d commands</string>
+    <string name="runflow_group_web">Fetched %1$d URLs</string>
+
+    <!-- Output file list under the final answer -->
+    <string name="runflow_outputs_title">Produced · %1$d files</string>
+    <string name="runflow_outputs_written">Written</string>
+    <string name="runflow_outputs_edited">Edited</string>
+    <string name="runflow_outputs_more">Show up to %1$d more (%2$d remaining)</string>
+    <string name="runflow_outputs_copied">Path copied</string>
+</resources>

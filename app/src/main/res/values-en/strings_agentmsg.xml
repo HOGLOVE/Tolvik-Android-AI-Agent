@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  User-visible text the agent writes into message bodies. Keep keys in sync
+  with values/strings_agentmsg.xml.
+-->
+<resources>
+    <!-- %1$s = suffix such as ", finish_reason=stop"; may be empty -->
+    <string name="agent_msg_no_content">(the model returned no content%1$s)</string>
+    <!-- %1$d = tool round limit -->
+    <string name="agent_msg_round_limit">Reached the maximum tool-call rounds (%1$d), stopping.</string>
+    <!-- User-visible notice when context compression fails twice in a row (1.24.9) -->
+    <string name="agent_msg_compress_failed">(Context compression failed; history was not compacted this turn. Replies may degrade in a long session.)</string>
+    <!-- %1$s = the task text (the goal) -->
+    <string name="agent_msg_planner_prompt">Break the task below into an actionable step list.\n\nTask:\n%1$s\n\nRules:\n1. Output only a JSON array whose elements are step description strings. No explanation text and no Markdown code fences.\n2. Order the steps by execution order, 3 to 8 steps. One sentence each, starting with a verb, at the granularity of one tool call or one deliverable action.\n3. Do not repeat the task text and do not add summarizing filler.</string>
+</resources>

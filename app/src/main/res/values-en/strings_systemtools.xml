@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Structured system tools (calendar / contacts / location / notifications):
+         user-facing permission and failure messages. Tool descriptions stay hardcoded in Chinese. -->
+    <string name="systools_err_permission_calendar">Tolvik does not have the Calendar read permission, so it cannot query your events. Open Settings → Apps → Tolvik → Permissions, allow Calendar, then try again.</string>
+    <string name="systools_err_permission_contacts">Tolvik does not have the Contacts read permission, so it cannot search contacts. Open Settings → Apps → Tolvik → Permissions, allow Contacts, then try again.</string>
+    <string name="systools_err_permission_location">Tolvik does not have the Location permission, so it cannot get your current position. Open Settings → Apps → Tolvik → Permissions and allow Location (precise or approximate), then try again.</string>
+    <string name="systools_err_notification_access">Notification access is not granted, so notifications cannot be read. Open Settings → Notifications → Device &amp; app notifications → Tolvik and enable notification access (on some systems: Settings → Apps → Special app access → Notification access), then try again.</string>
+    <string name="systools_err_calendar_query">Calendar query failed: %1$s</string>
+    <string name="systools_err_contacts_query">contacts_search requires the query argument (a name keyword).</string>
+    <string name="systools_err_contacts_query_failed">Contact query failed: %1$s</string>
+    <string name="systools_err_location_unavailable">Location is unavailable: location services may be off, or no provider is enabled. Turn on the system Location switch and try again.</string>
+    <string name="systools_err_location_timeout">No location fix within %1$d seconds. Make sure system location is on, then try again outdoors or near a window.</string>
+
+    <string name="systools_calendar_header">Calendar events in the next %1$d days (%2$d total):</string>
+    <string name="systools_calendar_empty">No calendar events in the next %1$d days.</string>
+    <string name="systools_calendar_line">- %1$s | %2$s</string>
+    <string name="systools_calendar_line_location">- %1$s | %2$s | Location: %3$s</string>
+    <string name="systools_calendar_no_title">(no title)</string>
+
+    <string name="systools_contacts_header">Contacts matching %1$s (%2$d found, showing up to %3$d):</string>
+    <string name="systools_contacts_empty">No contacts matched %1$s.</string>
+    <string name="systools_contacts_line">- %1$s: %2$s</string>
+    <string name="systools_contacts_no_name">(no name)</string>
+
+    <string name="systools_location_result">Current location: latitude %1$s, longitude %2$s, accuracy ±%3$s m, at %4$s</string>
+    <string name="systools_location_result_no_accuracy">Current location: latitude %1$s, longitude %2$s, at %3$s (no accuracy reported)</string>
+
+    <string name="systools_notifications_header">Latest %1$d notifications:</string>
+    <string name="systools_notifications_empty">No notifications captured yet (notification access may have just been enabled, so nothing has arrived).</string>
+    <string name="systools_notifications_line">- [%1$s] %2$s | %3$s | %4$s</string>
+    <string name="systools_notifications_no_title">(no title)</string>
+    <string name="systools_notifications_no_text">(no text)</string>
+</resources>

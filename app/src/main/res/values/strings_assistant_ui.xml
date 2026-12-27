@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="asst_tab_general">常规</string>
+    <string name="asst_tab_capability">能力</string>
+    <string name="asst_tab_memory_count">记忆 (%1$d)</string>
+    <string name="asst_tab_memory_off">记忆 (关)</string>
+    <string name="asst_tab_memory_global">记忆 (仅全局)</string>
+    <string name="asst_save">保存</string>
+    <string name="asst_reset">重置</string>
+    <string name="asst_done">完成</string>
+    <string name="asst_follow_global_short">跟随全局</string>
+
+    <string name="asst_prompt_vars_tap">点按插入变量：</string>
+    <string name="asst_prompt_sheet_title">编辑系统提示词</string>
+    <string name="asst_prompt_char_count">%1$d 字</string>
+
+    <string name="asst_tools_sheet_title">自定义助手工具</string>
+    <string name="asst_subagent_tools_sheet_title">自定义子代理工具</string>
+    <string name="asst_tools_search_hint">搜索工具名或说明…</string>
+    <string name="asst_tools_enable_all">全选</string>
+    <string name="asst_tools_disable_all">全不选</string>
+    <string name="asst_tools_row_label">可用工具集</string>
+    <string name="asst_subagent_tools_row_label">子代理工具集</string>
+    <string name="asst_tools_summary_follow">跟随全局 (%1$d)</string>
+    <string name="asst_tools_summary_custom">自定义 (%1$d/%2$d)</string>
+
+    <string name="asst_memory_policy_title">该助手记忆策略</string>
+    <string name="asst_memory_mode_all">全部启用</string>
+    <string name="asst_memory_mode_global">仅全局</string>
+    <string name="asst_memory_mode_off">完全关闭</string>
+    <string name="asst_memory_status_all">全部生效</string>
+    <string name="asst_memory_status_global">仅全局生效</string>
+    <string name="asst_memory_status_off">已关闭</string>
+    <string name="asst_memory_desc_all">全部启用：按相关性注入专属记忆与全局记忆。</string>
+    <string name="asst_memory_desc_global">仅使用全局记忆：已屏蔽本助手专属记忆的读取与自动提炼，全局记忆仍会正常注入。</string>
+    <string name="asst_memory_desc_off">已完全关闭：对话与定时任务不读取专属和全局记忆，也不自动提炼；已有专属记忆保留不变，随时可查看或清理。</string>
+    <string name="asst_memory_auto_extract">对话后自动提炼新记忆</string>
+    <string name="asst_memory_auto_extract_sub_on">受全局自动记忆开关约束</string>
+    <string name="asst_memory_auto_extract_sub_off">仅该助手暂停自动提炼，仍可手动添加</string>
+    <string name="asst_memory_auto_extract_sub_blocked">当前模式下已暂停自动写入</string>
+    <string name="asst_memory_search_hint">搜索专属记忆关键词…</string>
+    <string name="asst_memory_count_active">共 %1$d 条专属记忆 · 全局记忆请到「记忆库」管理</string>
+    <string name="asst_memory_count_inactive">共 %1$d 条专属记忆（当前未注入对话）· 全局记忆请到「记忆库」管理</string>
+    <string name="asst_memory_expand">展开</string>
+    <string name="asst_memory_collapse">收起</string>
+    <string name="asst_copy">复制</string>
+    <string name="asst_memory_search_empty">未找到匹配的专属记忆</string>
+    <string name="assistant_picker_switch_cd">切换 AI 助手</string>
+    <string name="assistant_picker_default_desc">使用全局默认配置</string>
+    <string name="assistant_picker_model_hint">专属模型：%1$s</string>
+</resources>

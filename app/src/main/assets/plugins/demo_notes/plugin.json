@@ -1,0 +1,8 @@
+{
+  "id": "demo.notes",
+  "name": "示例：记事本（JS）",
+  "version": "1.0",
+  "description": "JS 插件示例：在 main.js 里用 tools() 定义工具，用 host.kvGet/kvSet 持久保存；host.github 可带上已登录的 GitHub 帐号调用官方 API。安装后需在扩展页点「信任」才会加载。",
+  "kind": "js",
+  "prompt": "用户说「记一下」「我的笔记」时，可以用 note_save / note_list 工具。"
+}

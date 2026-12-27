@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 诊断批（1.20.0）：错误日志分享 + 上下文构成 + 模型连通性测试 -->
+<resources>
+    <string name="logs_share">分享日志</string>
+    <string name="prov_test_connection">测试</string>
+    <string name="prov_testing">测试中…</string>
+    <string name="prov_test_ok">连通正常，耗时 %1$d ms</string>
+    <string name="msg_test_need_config">请先填写 Base URL 和模型名</string>
+</resources>

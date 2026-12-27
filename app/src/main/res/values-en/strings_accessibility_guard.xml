@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sensitive app (bank / password manager) guard strings; keep the key set in sync with values/strings_accessibility_guard.xml. -->
+<resources>
+    <string name="accessibility_guard_blocked_sensitive">This screen belongs to a sensitive app (bank / password manager); screen reading and actions are blocked</string>
+</resources>

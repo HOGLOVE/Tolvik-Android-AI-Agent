@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Execution pace (PerfMode) strings. New file; values/strings.xml untouched. -->
+<resources>
+    <string name="perfmode_picker_title">Execution pace</string>
+    <string name="perfmode_fast">Fast</string>
+    <string name="perfmode_fast_desc">Tools run in parallel — fastest</string>
+    <string name="perfmode_gentle">Gentle</string>
+    <string name="perfmode_gentle_desc">Parallelism capped at 2, short pauses between tools</string>
+    <string name="perfmode_slow">Slow</string>
+    <string name="perfmode_slow_desc">Fully serial, longer pauses between tools</string>
+    <string name="perfmode_cost_hint">Slow mode can multiply total runtime several times over</string>
+    <string name="perfmode_cd">Execution pace</string>
+</resources>

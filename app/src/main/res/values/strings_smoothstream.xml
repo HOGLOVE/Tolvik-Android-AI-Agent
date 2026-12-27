@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 外观设置：平滑输出开关 -->
+    <string name="appearance_smooth_stream">平滑输出</string>
+    <string name="appearance_smooth_stream_desc">回答匀速逐字显现，末尾渐显并自动跟随；关闭则按到达的内容直接显示</string>
+</resources>

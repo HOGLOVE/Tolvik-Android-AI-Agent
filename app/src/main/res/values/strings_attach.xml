@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_attach_title">回收聊天附件</string>
+    <string name="settings_attach_used">可回收 %1$s</string>
+    <string name="settings_attach_none">无未引用附件</string>
+    <string name="settings_attach_dialog_desc">将删除已不再被任何聊天消息引用的附件副本（%1$s）。\n仍在使用中的图片与文件会被保留。</string>
+    <string name="settings_attach_dialog_none">没有可回收的未引用附件。</string>
+</resources>

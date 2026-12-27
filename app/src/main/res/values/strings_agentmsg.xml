@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 落进会话消息体的用户可见文案（会显示在气泡里，必须跟随界面语言）。
+  键集与 values-en/strings_agentmsg.xml 必须一致（静态自查会比对）。
+-->
+<resources>
+    <!-- %1$s = 「，finish_reason=stop」这类后缀，可能为空串 -->
+    <string name="agent_msg_no_content">（模型没有返回内容%1$s）</string>
+    <!-- %1$d = 工具轮次上限 -->
+    <string name="agent_msg_round_limit">已达到最大工具调用轮次（%1$d），停止执行。</string>
+    <!-- 上下文压缩失败（重试一次仍失败）时的用户可见提示（1.24.9） -->
+    <string name="agent_msg_compress_failed">（上下文压缩失败，本轮未能收缩历史；会话过长时回复质量可能下降。）</string>
+    <!-- %1$s = 任务原文（任务目标）；任务规划旁路（P2-7②）给规划模型的提示词 -->
+    <string name="agent_msg_planner_prompt">把下面这个任务拆成可执行的步骤清单。\n\n任务：\n%1$s\n\n要求：\n1. 只输出 JSON 数组，元素是步骤描述字符串；不要输出任何解释文字，也不要加 Markdown 代码围栏。\n2. 步骤按执行顺序排列，3 到 8 条；每条一句话，以动词开头，粒度到「一次工具调用」或「一次可交付的动作」。\n3. 不要重复任务原文，不要写总结性废话。</string>
+</resources>

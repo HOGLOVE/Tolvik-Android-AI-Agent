@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  运行中通知的折叠态卡片（RemoteViews）。
+  透明底：背景交给系统通知容器，自己不再叠一层圆角，避免与 Android 12+ 的强制裁剪叠成双层圆角。
+  所有可见文字色都走 @color/notif_text_*（values / values-night 两套），不写死 hex。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingLeft="16dp"
+    android:paddingRight="16dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:baselineAligned="false">
+
+        <TextView
+            android:id="@+id/nc_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="12sp"
+            android:textColor="@color/notif_text_secondary"
+            android:includeFontPadding="false" />
+
+        <ImageView
+            android:id="@+id/nc_stop"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:padding="3dp"
+            android:src="@drawable/ic_stop_notif"
+            android:contentDescription="@string/chat_run_notif_stop" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/nc_round"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:textColor="@color/notif_text_primary"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/nc_tool"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textSize="12sp"
+        android:textColor="@color/notif_text_secondary"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/nc_meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textSize="12sp"
+        android:textColor="@color/notif_text_secondary"
+        android:includeFontPadding="false" />
+
+    <ProgressBar
+        android:id="@+id/nc_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="8dp"
+        android:minHeight="3dp"
+        android:maxHeight="3dp"
+        android:progressTint="@color/notif_accent"
+        android:indeterminateTint="@color/notif_accent"
+        android:indeterminate="false" />
+</LinearLayout>

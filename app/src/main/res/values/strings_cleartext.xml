@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 明文 HTTP 收紧（CleartextGuard）相关文案；键集须与 values-en/strings_cleartext.xml 保持一致。 -->
+<resources>
+    <string name="cleartext_hosts_title">允许明文 HTTP 的主机</string>
+    <string name="cleartext_hosts_current_provider">当前供应商：%1$s</string>
+    <string name="cleartext_hosts_label">主机列表（逗号或换行分隔）</string>
+    <string name="cleartext_hosts_placeholder">192.168.1.10:11434\nollama.lan</string>
+    <string name="cleartext_hosts_hint">默认拒绝所有 http:// 请求，只允许 HTTPS。自建模型（ollama、LM Studio 等）走明文时，把它的主机名或 IP 加进这里；留空表示只允许 HTTPS。主机按字面精确匹配，写 example.com 不会放行 a.example.com。</string>
+    <string name="cleartext_hosts_save">保存</string>
+    <string name="cleartext_hosts_saved">已保存，立即生效</string>
+</resources>

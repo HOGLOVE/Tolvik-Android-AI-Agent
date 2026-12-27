@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pending queue: messages sent while the AI is running, auto-dispatched when it finishes -->
+    <string name="chat_queue_title">%1$d pending</string>
+    <string name="chat_queue_clear">Clear</string>
+    <string name="chat_queue_remove">Remove this pending message</string>
+</resources>

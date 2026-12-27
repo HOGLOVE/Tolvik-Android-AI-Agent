@@ -1,0 +1,362 @@
+package com.mobileagent.net
+
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/**
+ * [OpenAiClient.generateVideo] 的端到端本地 ServerSocket 回归测试：
+ * 1. 异步查询自定义 resultPath（`/async-result/{id}`）+ `task_status` + `video_result[].url`；
+ * 2. size 被 400 拒绝后由调用方判定并去掉 size 重试一次；
+ * 3. resultPath 留空时沿用 `<videoApiPath>/{id}` 旧行为；
+ * 4. 智谱 `task_status = "FAIL"` 立即报错，不死等超时。
+ */
+class OpenAiClientVideoTest {
+
+    private data class RecordedRequest(
+        val method: String,
+        val path: String,
+        val body: String
+    )
+
+    private data class MockResponse(
+        val status: Int = 200,
+        val contentType: String = "application/json",
+        val body: ByteArray
+    ) {
+        constructor(status: Int = 200, bodyText: String) : this(
+            status = status,
+            contentType = "application/json",
+            body = bodyText.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun startMockServer(
+        expectedRequests: Int,
+        handler: (Int, RecordedRequest, Int) -> MockResponse
+    ): Triple<ServerSocket, CopyOnWriteArrayList<RecordedRequest>, Thread> {
+        val server = ServerSocket(0)
+        val port = server.localPort
+        val recorded = CopyOnWriteArrayList<RecordedRequest>()
+        val worker = thread(isDaemon = true, name = "openai-video-test-server") {
+            repeat(expectedRequests) { index ->
+                try {
+                    server.accept().use { socket ->
+                        val input = socket.getInputStream()
+                        val headerBytes = ByteArrayOutputStream()
+                        var prev3 = 0
+                        var prev2 = 0
+                        var prev1 = 0
+                        while (true) {
+                            val b = input.read()
+                            if (b == -1) break
+                            headerBytes.write(b)
+                            if (prev3 == '\r'.code && prev2 == '\n'.code && prev1 == '\r'.code && b == '\n'.code) {
+                                break
+                            }
+                            prev3 = prev2
+                            prev2 = prev1
+                            prev1 = b
+                        }
+                        val headerText = headerBytes.toString(Charsets.UTF_8.name())
+                        val lines = headerText.split("\r\n")
+                        val reqParts = lines.firstOrNull().orEmpty().split(" ")
+                        val method = reqParts.getOrElse(0) { "" }
+                        val path = reqParts.getOrElse(1) { "" }
+                        val contentLength = lines.drop(1)
+                            .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+                            ?.substringAfter(":")?.trim()?.toIntOrNull() ?: 0
+                        val bodyBytes = ByteArray(contentLength)
+                        var read = 0
+                        while (read < contentLength) {
+                            val n = input.read(bodyBytes, read, contentLength - read)
+                            if (n <= 0) break
+                            read += n
+                        }
+                        val req = RecordedRequest(method, path, bodyBytes.toString(Charsets.UTF_8))
+                        recorded.add(req)
+                        val resp = handler(index, req, port)
+                        val reason = when (resp.status) {
+                            200 -> "OK"
+                            400 -> "Bad Request"
+                            404 -> "Not Found"
+                            503 -> "Service Unavailable"
+                            else -> "Error"
+                        }
+                        val head = buildString {
+                            append("HTTP/1.1 ${resp.status} $reason\r\n")
+                            append("Content-Type: ${resp.contentType}\r\n")
+                            append("Content-Length: ${resp.body.size}\r\n")
+                            append("Connection: close\r\n\r\n")
+                        }
+                        val out = socket.getOutputStream()
+                        out.write(head.toByteArray(Charsets.UTF_8))
+                        out.write(resp.body)
+                        out.flush()
+                    }
+                } catch (_: Exception) {
+                    return@thread
+                }
+            }
+        }
+        return Triple(server, recorded, worker)
+    }
+
+    private fun testClient(port: Int): OpenAiClient = OpenAiClient(
+        baseUrl = "http://127.0.0.1:$port/api/paas/v4",
+        apiKey = "test-key",
+        http = OkHttpClient.Builder().build()
+    ).apply {
+        videoPollIntervalMs = 10L
+    }
+
+    @Test
+    fun `异步成功走自定义 resultPath 并解析 video_result 与 image_url`() {
+        val videoBytes = byteArrayOf(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70)
+        val (server, recorded, worker) = startMockServer(3) { _, req, port ->
+            when {
+                req.method == "POST" && req.path == "/api/paas/v4/videos/generations" ->
+                    MockResponse(200, """{"id":"t1","task_status":"PROCESSING"}""")
+                req.method == "GET" && req.path == "/api/paas/v4/async-result/t1" ->
+                    MockResponse(
+                        200,
+                        """{"task_status":"SUCCESS","video_result":[{"url":"http://127.0.0.1:$port/v.mp4"}]}"""
+                    )
+                req.method == "GET" && req.path == "/v.mp4" ->
+                    MockResponse(200, "video/mp4", videoBytes)
+                else -> MockResponse(404, """{"error":"unexpected ${req.method} ${req.path}"}""")
+            }
+        }
+        try {
+            val result = testClient(server.localPort).generateVideo(
+                prompt = "a cat running",
+                model = "CogVideoX-Flash",
+                path = "/videos/generations",
+                resultPath = "/async-result/{id}",
+                imageUrl = "https://example.com/cat.png"
+            )
+            assertArrayEquals(videoBytes, result)
+            assertEquals(3, recorded.size)
+            assertTrue("POST body 应包含 image_url", recorded[0].body.contains("\"image_url\":\"https://example.com/cat.png\""))
+            assertEquals("/api/paas/v4/async-result/t1", recorded[1].path)
+            assertEquals("/v.mp4", recorded[2].path)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `size 被 400 拒绝时去掉 size 仅重试一次并成功`() {
+        val videoBytes = byteArrayOf(1, 2, 3, 4, 5)
+        val (server, recorded, worker) = startMockServer(3) { _, req, port ->
+            when {
+                req.method == "POST" && req.body.contains("\"size\"") ->
+                    MockResponse(400, """{"error":{"code":"1214","message":"不支持当前size值"}}""")
+                req.method == "POST" ->
+                    MockResponse(200, """{"data":[{"url":"http://127.0.0.1:$port/sync.mp4"}]}""")
+                req.method == "GET" && req.path == "/sync.mp4" ->
+                    MockResponse(200, "video/mp4", videoBytes)
+                else -> MockResponse(404, """{"error":"unexpected"}""")
+            }
+        }
+        try {
+            val client = testClient(server.localPort)
+            val result = try {
+                client.generateVideo(prompt = "ocean waves", model = "CogVideoX-Flash", size = "1024x576")
+            } catch (e: Throwable) {
+                assertTrue(com.mobileagent.agent.tools.isVideoSizeRejectedError(e))
+                client.generateVideo(prompt = "ocean waves", model = "CogVideoX-Flash", size = "")
+            }
+            assertArrayEquals(videoBytes, result)
+            assertEquals("首请求 400 + 去掉 size 重试一次 + 下载视频共 3 次", 3, recorded.size)
+            assertTrue(recorded[0].body.contains("\"size\":\"1024x576\""))
+            assertTrue(!recorded[1].body.contains("\"size\""))
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `resultPath 留空时轮询沿用 videoApiPath 加 taskId`() {
+        val videoBytes = byteArrayOf(9, 8, 7)
+        val (server, recorded, worker) = startMockServer(3) { _, req, port ->
+            when {
+                req.method == "POST" && req.path == "/api/paas/v4/custom/videos" ->
+                    MockResponse(200, """{"id":"job-99","status":"processing"}""")
+                req.method == "GET" && req.path == "/api/paas/v4/custom/videos/job-99" ->
+                    MockResponse(200, """{"status":"succeeded","video_url":"http://127.0.0.1:$port/out.mp4"}""")
+                req.method == "GET" && req.path == "/out.mp4" ->
+                    MockResponse(200, "video/mp4", videoBytes)
+                else -> MockResponse(404, """{"error":"unexpected ${req.path}"}""")
+            }
+        }
+        try {
+            val result = testClient(server.localPort).generateVideo(
+                prompt = "sunset",
+                model = "sora",
+                path = "/custom/videos",
+                resultPath = ""
+            )
+            assertArrayEquals(videoBytes, result)
+            assertEquals("/api/paas/v4/custom/videos/job-99", recorded[1].path)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `智谱 task_status 为 FAIL 时立刻报错不死等`() {
+        val (server, recorded, worker) = startMockServer(2) { _, req, _ ->
+            when {
+                req.method == "POST" ->
+                    MockResponse(200, """{"id":"t-fail","task_status":"PROCESSING"}""")
+                req.method == "GET" ->
+                    MockResponse(200, """{"task_status":"FAIL","error":{"message":"content filtered"}}""")
+                else -> MockResponse(404, """{}""")
+            }
+        }
+        try {
+            var caught: IOException? = null
+            try {
+                testClient(server.localPort).generateVideo(
+                    prompt = "test",
+                    model = "CogVideoX-Flash",
+                    resultPath = "/async-result/{id}"
+                )
+            } catch (e: IOException) {
+                caught = e
+            }
+            assertTrue("应抛 IOException", caught != null)
+            assertTrue("错误应包含具体原因", caught!!.message.orEmpty().contains("content filtered"))
+            assertEquals(2, recorded.size)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `进行中状态顶层带 url 不会误当视频下载`() {
+        val videoBytes = byteArrayOf(7, 7, 7, 7)
+        val (server, recorded, worker) = startMockServer(3) { _, req, port ->
+            when {
+                req.method == "POST" ->
+                    MockResponse(
+                        200,
+                        """{"id":"t-url","status":"processing","url":"http://127.0.0.1:$port/api/paas/v4/async-result/t-url"}"""
+                    )
+                req.method == "GET" && req.path == "/api/paas/v4/async-result/t-url" ->
+                    MockResponse(
+                        200,
+                        """{"status":"succeeded","video_result":[{"url":"http://127.0.0.1:$port/final.mp4"}]}"""
+                    )
+                req.method == "GET" && req.path == "/final.mp4" ->
+                    MockResponse(200, "video/mp4", videoBytes)
+                else -> MockResponse(404, """{}""")
+            }
+        }
+        try {
+            val result = testClient(server.localPort).generateVideo(
+                prompt = "forest",
+                model = "CogVideoX-Flash",
+                resultPath = "/async-result/{id}"
+            )
+            assertArrayEquals(videoBytes, result)
+            assertEquals(3, recorded.size)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `成功态缺少视频地址时立刻报错不死等超时`() {
+        val (server, recorded, worker) = startMockServer(2) { _, req, _ ->
+            when {
+                req.method == "POST" ->
+                    MockResponse(200, """{"id":"t-empty","task_status":"PROCESSING"}""")
+                req.method == "GET" ->
+                    MockResponse(200, """{"task_status":"SUCCESS","video_result":[]}""")
+                else -> MockResponse(404, """{}""")
+            }
+        }
+        try {
+            var caught: IOException? = null
+            try {
+                testClient(server.localPort).generateVideo(
+                    prompt = "empty",
+                    model = "CogVideoX-Flash",
+                    resultPath = "/async-result/{id}"
+                )
+            } catch (e: IOException) {
+                caught = e
+            }
+            assertTrue("应立即抛 IOException", caught != null)
+            assertTrue(caught!!.message.orEmpty().contains("未找到视频地址"))
+            assertEquals(2, recorded.size)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `轮询遇瞬时 503 自动重试并最终成功`() {
+        val videoBytes = byteArrayOf(4, 2, 4, 2)
+        val (server, recorded, worker) = startMockServer(4) { idx, req, port ->
+            when {
+                req.method == "POST" ->
+                    MockResponse(200, """{"id":"t-503","task_status":"PROCESSING"}""")
+                req.method == "GET" && idx == 1 ->
+                    MockResponse(503, """{"error":"temporary unavailable"}""")
+                req.method == "GET" && idx == 2 ->
+                    MockResponse(
+                        200,
+                        """{"task_status":"SUCCESS","video_result":[{"url":"http://127.0.0.1:$port/ok.mp4"}]}"""
+                    )
+                req.method == "GET" && req.path == "/ok.mp4" ->
+                    MockResponse(200, "video/mp4", videoBytes)
+                else -> MockResponse(404, """{}""")
+            }
+        }
+        try {
+            val result = testClient(server.localPort).generateVideo(
+                prompt = "clouds",
+                model = "CogVideoX-Flash",
+                resultPath = "/async-result/{id}"
+            )
+            assertArrayEquals(videoBytes, result)
+            assertEquals(4, recorded.size)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `同步返回 b64_json 在纯 JVM 环境可正常解码`() {
+        val (server, _, worker) = startMockServer(1) { _, _, _ ->
+            MockResponse(200, """{"data":[{"b64_json":"AQIDBA=="}]}""")
+        }
+        try {
+            val result = testClient(server.localPort).generateVideo(
+                prompt = "spark",
+                model = "CogVideoX-Flash"
+            )
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), result)
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+}

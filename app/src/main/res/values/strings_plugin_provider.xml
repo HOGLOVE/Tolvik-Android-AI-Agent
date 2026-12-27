@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_provider_unnamed">未命名插件供应商</string>
+    <string name="plugin_provider_desc_title">插件供应商</string>
+    <string name="plugin_provider_desc_body">这个供应商由插件提供。账号、上游地址与鉴权都在插件配置里维护，宿主不保存 API Key。安装、启用、停用、卸载都走「扩展」页。</string>
+    <string name="plugin_provider_open_config">打开插件配置（账号 / 设置）</string>
+    <string name="plugin_provider_unavailable">插件当前未启用、未受信任或未安装。供应商配置已保留；恢复插件可用后即可继续使用。</string>
+    <string name="plugin_provider_models_title">模型</string>
+    <string name="plugin_provider_fetch_models">拉取</string>
+    <string name="plugin_provider_fetching">拉取中…</string>
+    <string name="plugin_provider_models_empty">还没有模型清单，点「拉取」试试。</string>
+    <string name="plugin_provider_current_model">当前模型：%1$s</string>
+    <string name="plugin_provider_config_title">插件配置</string>
+    <string name="plugin_provider_testing">测试中…</string>
+    <string name="plugin_provider_test_ok">连通（%1$d ms）</string>
+    <string name="plugin_provider_section">插件供应商</string>
+</resources>

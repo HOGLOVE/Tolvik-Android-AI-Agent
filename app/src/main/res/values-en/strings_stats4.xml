@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for values/strings_stats4.xml (1.19.0).
+  Delete-per-group copy: distinct from strings_stats3.xml ("delete records").
+-->
+<resources>
+    <!-- Accessibility label for the delete button on a group row. -->
+    <string name="stats3_group_delete">Delete this group</string>
+
+    <!-- Group delete confirmation title. -->
+    <string name="stats3_group_delete_title">Delete this group</string>
+
+    <!-- Group delete confirmation body; %1$s = group name, %2$d = call count. -->
+    <string name="stats3_group_delete_desc">Delete the call records of group "%1$s" (%2$d calls). Only the record list is cleared: total usage, request count, trend and per-group figures keep their historical accumulation; other groups are untouched.</string>
+</resources>

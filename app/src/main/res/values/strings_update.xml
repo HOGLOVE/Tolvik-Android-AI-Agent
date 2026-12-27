@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_group_title">应用更新</string>
+    <string name="update_check_title">检查更新</string>
+    <string name="update_check_subtitle">当前版本 %1$s · 来自 GitHub Releases</string>
+    <string name="update_checking_subtitle">正在检查新版本…</string>
+    <string name="update_found_subtitle">发现新版本 v%1$s，点击查看</string>
+    <string name="update_auto_check_title">启动时自动检查更新</string>
+    <string name="update_auto_check_subtitle">每 24 小时最多静默检查一次</string>
+    <string name="update_mirror_title">下载镜像加速（可选）</string>
+    <string name="update_mirror_default">未配置（直连 GitHub）</string>
+    <string name="update_mirror_dialog_desc">仅接受 https:// 镜像前缀，留空恢复直连 GitHub。下载失败时会自动回退到直连。</string>
+    <string name="update_mirror_invalid_hint">请输入合法的 https:// 镜像地址</string>
+    <string name="update_available_title">发现新版本 v%1$s</string>
+    <string name="update_no_notes">该版本未附带更新说明。</string>
+    <string name="update_action_download">立即更新</string>
+    <string name="update_action_ignore">忽略此版本</string>
+    <string name="update_action_later">稍后</string>
+    <string name="update_action_cancel">取消下载</string>
+    <string name="update_action_install">立即安装</string>
+    <string name="update_action_ok">知道了</string>
+    <string name="update_downloading_title">正在下载 v%1$s</string>
+    <string name="update_verifying_title">正在校验安装包</string>
+    <string name="update_verifying_desc">正在核对 SHA-256 完整性与签名证书指纹…</string>
+    <string name="update_ready_title">v%1$s 已准备就绪</string>
+    <string name="update_ready_desc">安装包已通过完整性与签名校验。安装会重启应用，请确认当前没有正在运行的任务。</string>
+    <string name="update_sig_mismatch_title">无法直接覆盖安装</string>
+    <string name="update_up_to_date_title">已是最新版本</string>
+    <string name="update_up_to_date_desc">当前版本 v%1$s 已是最新。</string>
+    <string name="update_error_title">更新检查失败</string>
+    <string name="update_permission_denied">未授予「安装未知应用」权限，请开启后重试</string>
+    <string name="update_install_launch_failed">无法拉起系统安装器：%1$s</string>
+</resources>

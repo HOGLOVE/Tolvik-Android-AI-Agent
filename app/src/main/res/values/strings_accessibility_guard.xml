@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 敏感应用（银行/密码管理器）拦截文案；键集须与 values-en/strings_accessibility_guard.xml 保持一致。 -->
+<resources>
+    <!-- 与 SensitiveApps.BLOCKED_REASON_ZH 文本保持一致 -->
+    <string name="accessibility_guard_blocked_sensitive">当前界面属于敏感应用（银行/密码管理器），已阻止读屏与操作</string>
+</resources>

@@ -1,0 +1,86 @@
+name: CI
+
+# 托管 CI：本地 PRoot 容器不做 APK 构建/签名，唯一构建发版通道为 GitHub Actions。
+# 本工作流负责编译 + 全量单测 + lint + 零 Gradle 快速门禁；
+# Release APK 与私有正式签名（CN=Tolvik）由 .github/workflows/release.yml 负责，
+# 签名密钥仅托管于 GitHub Actions Secrets，不入库、不在本地构建链路中使用。
+# 云端 x86 runner 不受本地 ARM PRoot 低内存容器约束：不需要 accept4shim(LD_PRELOAD)、
+# 不需要 aapt2-arm64 覆盖。这里用 SDK 自带的 x86 工具链。
+# 真机仪器测试属设备项，不在托管 CI 范围内。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# 同一分支的新推送取消旧的在跑任务，省 runner 分钟。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 编译 + 单测 + lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: 设置 JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装编译所需 SDK 组件（使用 runner 预装 SDK）
+        # 不使用 android-actions/setup-android@v3：其内部批量 sdkmanager 更新会去装
+        # 已废弃的 'tools' 包，当前 SDK 仓库找不到即 exit 1（CI run #1 实测：
+        # "Warning: Failed to find package 'tools'" + sdkmanager failed with exit code 1）。
+        # ubuntu-latest 已预装 Android SDK/cmdline-tools 且设好 ANDROID_HOME，
+        # 这里只显式装所需的 platform/build-tools，不触发全量更新。
+        run: |
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+        with:
+          gradle-version: wrapper
+          # 可选 Secret：未配置时 setup-gradle 会安全回退，不影响外部 Fork 的 CI 跑通。
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: 生成本地属性（sdk.dir）
+        # ubuntu-latest 预置 ANDROID_HOME=/usr/local/lib/android/sdk；加 fallback 兜底。
+        run: echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > local.properties
+
+      - name: 快速门禁（零 Gradle，秒级拦错）
+        # static-check.sh 已统一覆盖 strings/imports/daos/room/tests/room_migration
+        # 以及 redline（宿主架构红线、targetSdk=28、敏感文件与仓库洁净校验）。
+        run: |
+          STATIC_CHECK_ALL=1 sh tools/checks/static-check.sh
+          sh tools/checks/i18n-audit.sh
+
+      - name: 编译 + 全量单测（复用本地闸门 --fast）
+        # ci.sh --fast = compileDebugKotlin + testDebugUnitTest + 读 XML 强制校验
+        # （tests>0、failures=0，防止「0 条测试」或测试被跳过伪装成绿）。
+        # 云端堆给足；MAX_WORKERS 保持 2 与本地口径一致。
+        env:
+          JVM_ARGS: '-Xmx4g -Dfile.encoding=UTF-8'
+          MAX_WORKERS: '2'
+          GRADLE_ARGS: '--no-daemon'
+        run: sh tools/ci.sh --fast
+
+      - name: lint（新增告警为零）
+        # 存量告警冻结在 app/lint-baseline.xml（abortOnError=true），只拦新增；
+        # lint 只分析源码、不打包签名，纯净 CI 可直接跑。不经过 ci.sh 的
+        # --skip-lint 分支（那是给本地跳过用的），直接调 gradlew 保持判据一致。
+        env:
+          GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
+        run: ./gradlew :app:lintDebug --max-workers=2 --no-daemon

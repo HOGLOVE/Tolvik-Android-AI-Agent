@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 结构化系统工具（日历/联系人/定位/通知）：面向用户的权限与失败提示。
+         工具的 description 面向模型，保持中文硬编码，不进资源。 -->
+    <string name="systools_err_permission_calendar">缺少「日历」读取权限，无法查询日程。请到「设置 → 应用 → Tolvik → 权限」里开启「日历」后重试。</string>
+    <string name="systools_err_permission_contacts">缺少「联系人」读取权限，无法搜索联系人。请到「设置 → 应用 → Tolvik → 权限」里开启「联系人」后重试。</string>
+    <string name="systools_err_permission_location">缺少「位置信息」权限，无法获取当前位置。请到「设置 → 应用 → Tolvik → 权限」里开启「位置信息」（精确或大致均可）后重试。</string>
+    <string name="systools_err_notification_access">还没有「通知使用权」，无法读取通知。请到「设置 → 通知 → 设备与应用 → Tolvik」开启「允许通知使用权」（部分系统在「设置 → 应用 → 特殊权限 → 通知使用权」）后重试。</string>
+    <string name="systools_err_calendar_query">查询日历失败：%1$s</string>
+    <string name="systools_err_contacts_query">contacts_search 需要 query 参数（联系人姓名关键字）。</string>
+    <string name="systools_err_contacts_query_failed">查询联系人失败：%1$s</string>
+    <string name="systools_err_location_unavailable">当前无法获取位置：定位服务可能已关闭，或没有可用的定位来源。请打开系统「位置信息」开关后重试。</string>
+    <string name="systools_err_location_timeout">在 %1$d 秒内没有取到位置。请确认系统定位已打开，并到室外或窗边重试。</string>
+
+    <string name="systools_calendar_header">未来 %1$d 天的日历事件（共 %2$d 条）：</string>
+    <string name="systools_calendar_empty">未来 %1$d 天内没有日历事件。</string>
+    <string name="systools_calendar_line">- %1$s｜%2$s</string>
+    <string name="systools_calendar_line_location">- %1$s｜%2$s｜地点：%3$s</string>
+    <string name="systools_calendar_no_title">（无标题）</string>
+
+    <string name="systools_contacts_header">匹配「%1$s」的联系人（%2$d 条，最多显示 %3$d 条）：</string>
+    <string name="systools_contacts_empty">没有找到匹配「%1$s」的联系人。</string>
+    <string name="systools_contacts_line">- %1$s：%2$s</string>
+    <string name="systools_contacts_no_name">（无姓名）</string>
+
+    <string name="systools_location_result">当前位置：纬度 %1$s，经度 %2$s，精度 ±%3$s 米，时间 %4$s</string>
+    <string name="systools_location_result_no_accuracy">当前位置：纬度 %1$s，经度 %2$s，时间 %3$s（无精度信息）</string>
+
+    <string name="systools_notifications_header">最近 %1$d 条通知：</string>
+    <string name="systools_notifications_empty">最近没有读到任何通知（可能刚开启通知使用权，还没有新通知进来）。</string>
+    <string name="systools_notifications_line">- [%1$s] %2$s｜%3$s｜%4$s</string>
+    <string name="systools_notifications_no_title">（无标题）</string>
+    <string name="systools_notifications_no_text">（无正文）</string>
+</resources>

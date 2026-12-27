@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  无障碍服务声明。
+
+  敏感应用（银行 / 支付 / 密码管理器 / 验证器）的拦截范围**不在这里**：
+  - 不用 android:packageNames（已废弃，且只能静态限制"读哪些包"，无法表达运行时黑名单）；
+  - canRetrieveWindowContent / canTakeScreenshot 保持 true：微信、浏览器、设置等
+    普通应用要能正常读屏与截图，能力一旦关掉就全废；
+  - 真正的拦截在运行时做：DeviceAccessibilityService.isForegroundSensitive()
+    命中 SensitiveApps 黑名单后，AccessibilityDeviceController 的
+    读屏（uiTree）/ 截图（screenshot）/ 手势（tap/swipe/longPress）/ 文本输入（inputText）
+    直接返回失败或空结果，不执行。
+  改黑名单请改 device/SensitiveApps.kt，不要改本文件。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:description="@string/accessibility_description"
+    android:notificationTimeout="100" />

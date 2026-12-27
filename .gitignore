@@ -1,0 +1,103 @@
+# 构建产物
+/build/
+/app/build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+
+# 本地工具链与临时文件
+.toolchain/
+.cxx/
+scratch/
+
+# IDE
+.idea/
+*.iml
+
+# AI 对话附件（图片等，不入库）
+.tolvik/attachments/
+# 文本附件在工作区里的副本（发送时复制，供 read_file 读原文）
+.attachments/
+
+# 打包产物
+/Tolvik-*.zip
+*.tar.gz
+
+# 自带容器工具（二进制不入库，源码 .c 入库）
+/tools/*.so
+/aapt2-arm64
+
+# 本地构建日志与临时脚本（不入库）
+/logs/
+build.log
+build-info.log
+run-console.log
+procwatch.log
+procwatch2.log
+procwatch-v3.log
+mon.log
+mon2.log
+build.status
+# 分步发版取证的分段快照（build.status.assemble*）
+build.status.*
+# 根目录临时构建/测试日志（子目录不匹配）
+/*.log
+daemon-manual.log
+build-run.sh
+
+# AI 技能包与经验库（工具私有，不随源码入库）
+.skills/
+.learnings/
+
+# Python 运行的字节码缓存（tools/ 下的脚本会生成）
+__pycache__/
+*.pyc
+
+# 外部技能包副本（由工具侧提供，非本项目源码）
+/deep-research-pro/
+/multi-search-engine-pro/
+
+
+# 任务书：仅作为本地工作依据，不入库（防止再次误提交）
+TASK-REFACTOR.md
+/.tolvik/*-prompt*.md
+
+# 真机取证截图（临时，不入库；仅设计稿 drawer_v2_*.png 跟踪）
+/images/Screenshot_*.jpg
+/images/Screenshot_*.png
+
+build.log.*
+
+# 临时输出（run.out 曾被误入库，1.22.3 结构整理时清出）
+*.out
+/.tolvik/tmp/
+
+# 签名 keystore 不入库：构建时从本机放置（见 docs/RELEASE-BUILD.md）
+/app/tolvik-debug.keystore
+
+# 本地研究/计划草稿不入库（tools/pack-src.py 已跳过 plan/）
+/plan/
+
+# memory 工具的 export 导出快照（含全部记忆正文，属本地备份/审计产物，不入库）
+/memory-*.json
+/memory-export.json
+# 私有签名配置与密钥（绝不入库）
+keystore.properties
+*.jks
+*.keystore
+keystore_b64*
+
+# 仓库洁净红线：禁止外置插件包、Skill 与施工交接文件入库（仅提交 App 本身）
+/tools/skills/
+/tools/plugins/
+/tools/sample-plugins/
+/tools/archive/
+/.tolvik/
+*.toolpkg
+/HANDOVER.md
+/STATE.md
+
+# 源码打包脚本生成的临时元信息文件
+/.meta

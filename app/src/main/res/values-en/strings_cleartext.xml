@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext HTTP tightening (CleartextGuard) strings; keep the key set in sync with values/strings_cleartext.xml. -->
+<resources>
+    <string name="cleartext_hosts_title">Hosts allowed to use plain HTTP</string>
+    <string name="cleartext_hosts_current_provider">Current provider: %1$s</string>
+    <string name="cleartext_hosts_label">Hosts (comma or newline separated)</string>
+    <string name="cleartext_hosts_placeholder">192.168.1.10:11434\nollama.lan</string>
+    <string name="cleartext_hosts_hint">All http:// requests are rejected by default; only HTTPS is allowed. If a self-hosted model (ollama, LM Studio, …) only speaks plain HTTP, add its host name or IP here. Leave empty to allow HTTPS only. Hosts match exactly — example.com does not allow a.example.com.</string>
+    <string name="cleartext_hosts_save">Save</string>
+    <string name="cleartext_hosts_saved">Saved, takes effect immediately</string>
+</resources>

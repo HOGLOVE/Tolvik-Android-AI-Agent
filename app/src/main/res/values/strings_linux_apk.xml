@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- proot 下 apk 装完包后 busybox trigger 返回非 0，apk 误记 error；此处逐包探测判定真实结果 -->
+    <string name="msg_linux_install_partial">已装上 %1$d 个，未装上：%2$s</string>
+    <string name="msg_linux_install_trigger_noise">（apk 末尾那句 1 error 是 proot 的 trigger 假失败，不代表安装失败；后面的数字是已安装包汇总，不是本次下载量）</string>
+</resources>

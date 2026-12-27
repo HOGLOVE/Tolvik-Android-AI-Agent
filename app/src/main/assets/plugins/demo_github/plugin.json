@@ -1,0 +1,19 @@
+{
+  "id": "demo.github",
+  "name": "示例：GitHub 仓库搜索",
+  "version": "1.0",
+  "description": "声明式插件示例：只写 plugin.json 就能声明一个 HTTP 工具，无需 JS。",
+  "kind": "declarative",
+  "prompt": "需要搜索开源项目时，可用 github_search_repos 工具（按关键词搜索 GitHub 仓库）。",
+  "tools": [
+    {
+      "name": "search_repos",
+      "description": "按关键词搜索 GitHub 仓库，返回仓库名、星标数与简介",
+      "kind": "http",
+      "method": "GET",
+      "url": "https://api.github.com/search/repositories?q={query}&per_page=5",
+      "headers": "Accept: application/vnd.github+json\nUser-Agent: Tolvik-Demo",
+      "parametersJson": "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"搜索关键词，如 kotlin compose\"}},\"required\":[\"query\"]}"
+    }
+  ]
+}

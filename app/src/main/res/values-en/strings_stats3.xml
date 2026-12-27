@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for values/strings_stats3.xml (1.10.3).
+  Deleting call records now only clears the record list; totals, trend and
+  per-group figures keep their historical accumulation.
+-->
+<resources>
+    <!-- Single-record delete confirmation body; %1$s = record time, %2$s = model name. -->
+    <string name="stats3_delete_desc">Delete the %2$s call record from %1$s. Only the record list is cleared: total usage, request count, trend and per-group figures keep their historical accumulation.</string>
+
+    <!-- Range delete confirmation body; %1$s = current range name, %2$d = record count. -->
+    <string name="stats3_delete_range_desc">Delete all call records in the current range (%1$s, %2$d records). Only the record list is cleared: total usage, request count, trend and per-group figures keep their historical accumulation; chats and settings are untouched.</string>
+
+    <!-- "Clear stats" (top bar trash) confirmation body; %1$d = record count. -->
+    <string name="stats3_clear_desc">Clear all token stat records (%1$d). Only the record list is cleared: total usage, request count, trend and per-group figures keep their historical accumulation; chats and settings are untouched.</string>
+</resources>

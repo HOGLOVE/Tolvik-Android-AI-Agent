@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 子代理被用户取消：以前与「失败」共用一个文案，取消也被标成红字失败 -->
+    <string name="subcard_canceled">已取消</string>
+
+    <!-- 公共工具选择器 BottomSheet 筛选与标识 -->
+    <string name="tool_picker_filter_all">全部 (%1$d)</string>
+    <string name="tool_picker_filter_selected">已选 (%1$d)</string>
+    <string name="tool_picker_filter_readonly">只读 (%1$d)</string>
+    <string name="tool_picker_badge_readonly">只读</string>
+    <string name="tool_picker_empty">没有匹配的工具</string>
+
+    <!-- 子代理设置页重构分组与摘要文案 -->
+    <string name="sub_group_basic">基础与默认配置</string>
+    <string name="sub_group_limits">运行限额与团队预算</string>
+    <string name="sub_basic_hint">子代理可单独选用更省/更快的模型，留空跟随当前对话模型。子代理不能再派子代理，故 spawn_agent 不在可选工具内。</string>
+    <string name="sub_use_global_tools_count">使用全局启用的工具（%1$d 个）</string>
+    <string name="sub_custom_tools_title">自定义可用工具集</string>
+    <string name="sub_custom_tools_summary">已选 %1$d / %2$d 个工具 · 点击搜索与调整</string>
+    <string name="sub_concurrency_count">最多 %1$d 个</string>
+
+    <!-- 角色模板按需显露（方案 C：轻量查看与删除） -->
+    <string name="sub_roles_summary_total">共 %1$d 个角色</string>
+    <string name="sub_roles_summary_with_dist">共 %1$d 个角色（含 %2$d 个技能包分发）</string>
+    <string name="sub_roles_managed_hint">角色由技能包（agents/*.md）提供或通过 AI 对话配置，支持查看详情与删除自定义角色。</string>
+    <string name="sub_roles_detail_tools">工具权限</string>
+    <string name="sub_roles_detail_tools_follow">跟随全局启用集</string>
+    <string name="sub_roles_detail_prompt">提示词后缀</string>
+    <string name="sub_roles_detail_prompt_empty">（无提示词后缀）</string>
+    <string name="sub_roles_close">关闭</string>
+    <string name="sub_team_budget_hint_v2">run_team 的团队总预算；用到 80% 时提醒各成员收尾，不硬断。这里设为不限时为真不限，会忽略调用方传入的预算值。</string>
+</resources>

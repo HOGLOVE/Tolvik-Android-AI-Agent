@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plugin integrity (SHA-256) strings; keep the key set in sync with values/strings_plugin_security.xml. -->
+<resources>
+    <string name="plugin_sec_sha256_title">Integrity</string>
+    <string name="plugin_sec_sha256_short">SHA-256: %1$s…</string>
+    <string name="plugin_sec_sha256_full">Full value: %1$s</string>
+    <string name="plugin_sec_expand_on">Show full checksum</string>
+    <string name="plugin_sec_expand_off">Hide full checksum</string>
+</resources>

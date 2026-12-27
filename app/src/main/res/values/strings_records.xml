@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  工具调用记录页（设置 → 高级 → 工具调用记录）新增文案。
+  与 res/values-en/strings_records.xml 键集严格一一对应；决策来源 7 条含 unknown 兜底。
+  单独建片而不动 strings.xml：新功能文案集中可审，也避免与既有键混在一起。
+-->
+<resources>
+    <!-- 页面标题 / 设置页入口标题。 -->
+    <string name="records_title">工具调用记录</string>
+    <!-- 设置页入口副标题。 -->
+    <string name="records_subtitle">查看、筛选与导出每一次工具调用</string>
+
+    <!-- 会话筛选下拉的「不筛选」项。 -->
+    <string name="records_filter_all_sessions">全部会话</string>
+    <!-- 只看失败开关。 -->
+    <string name="records_filter_failed">只看失败</string>
+    <!-- 工具名搜索框占位符。 -->
+    <string name="records_search_hint">搜索工具名</string>
+    <!-- 列表上方计数：当前显示条数 / 未筛选总条数。 -->
+    <string name="records_count">显示 %1$d / 共 %2$d 条</string>
+
+    <!-- 顶栏清空按钮（无障碍标签）。 -->
+    <string name="records_clear">清空</string>
+    <!-- 清空二次确认标题。 -->
+    <string name="records_clear_title">清空记录</string>
+    <!-- 清空二次确认正文（%1$d = 当前筛选范围内的条数）。 -->
+    <string name="records_clear_message">将删除当前筛选范围内的 %1$d 条记录，且不可恢复。继续吗？</string>
+    <!-- 清空二次确认的确认按钮。 -->
+    <string name="records_clear_confirm">清空</string>
+
+    <!-- 顶栏导出按钮（无障碍标签）。 -->
+    <string name="records_export">导出</string>
+    <!-- 导出菜单：纯文本。 -->
+    <string name="records_export_text">导出为纯文本</string>
+    <!-- 导出菜单：JSON。 -->
+    <string name="records_export_json">导出为 JSON</string>
+    <!-- 导出菜单：把当前筛选的会话导出为 Markdown（WP-3.1）。 -->
+    <string name="records_export_session_md">导出会话为 Markdown</string>
+    <!-- 导出菜单：把当前筛选的会话导出为 JSON（WP-3.1）。 -->
+    <string name="records_export_session_json">导出会话为 JSON</string>
+    <!-- 未选择具体会话时，会话导出项的提示。 -->
+    <string name="records_export_session_hint">请先在上方筛选框选中一个会话</string>
+    <!-- 会话导出进行中（无障碍与进度提示）。 -->
+    <string name="records_export_session_busy">正在导出会话…</string>
+    <!-- 会话导出取消按钮。 -->
+    <string name="records_export_session_cancel">取消导出</string>
+    <!-- 会话导出成功（%1$d = 导出的消息条数）。 -->
+    <string name="records_export_session_done">已导出 %1$d 条消息</string>
+    <!-- 会话导出失败（%1$s = 原因）。 -->
+    <string name="records_export_session_failed">会话导出失败：%1$s</string>
+    <!-- 会话导出被取消。 -->
+    <string name="records_export_session_cancelled">已取消会话导出</string>
+    <!-- 系统分享的标题 / 主题。 -->
+    <string name="records_export_subject">Tolvik 工具调用记录</string>
+    <!-- 导出内容首行标题。 -->
+    <string name="records_export_header"># Tolvik 工具调用记录</string>
+    <!-- 导出内容里参数行的前缀。 -->
+    <string name="records_export_args_label">参数：</string>
+    <!-- 导出内容里结果行的前缀。 -->
+    <string name="records_export_result_label">结果：</string>
+
+    <!-- 列表为空时的提示。 -->
+    <string name="records_empty">没有符合条件的记录</string>
+    <!-- 列表项状态：成功。 -->
+    <string name="records_item_ok">成功</string>
+    <!-- 列表项状态：失败。 -->
+    <string name="records_item_failed">失败</string>
+    <!-- 列表项耗时（%1$d = 毫秒）。 -->
+    <string name="records_item_elapsed">耗时 %1$d ms</string>
+    <!-- 列表项参数摘要（%1$s = 已截断的参数 JSON）。 -->
+    <string name="records_item_args">参数：%1$s</string>
+    <!-- 列表项结果摘要（%1$s = 已截断的结果文本）。 -->
+    <string name="records_item_result">结果：%1$s</string>
+
+    <!-- 决策来源：全局允许直接执行。 -->
+    <string name="records_decision_auto_allow">全局允许</string>
+    <!-- 决策来源：用户点了允许一次。 -->
+    <string name="records_decision_user_allow">用户允许一次</string>
+    <!-- 决策来源：本次运行内总是允许。 -->
+    <string name="records_decision_session_allow">本次运行总是允许</string>
+    <!-- 决策来源：用户点了拒绝。 -->
+    <string name="records_decision_user_deny">用户拒绝</string>
+    <!-- 决策来源：无人值守或全局禁用导致的自动拒绝。 -->
+    <string name="records_decision_auto_deny">自动拒绝</string>
+    <!-- 决策来源：弹了确认但结果未记录时的兜底。 -->
+    <string name="records_decision_ask">已确认（未记录）</string>
+    <!-- 决策来源：历史行（v27 及更早）没有记录。 -->
+    <string name="records_decision_unknown">未记录</string>
+</resources>

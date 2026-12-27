@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 导航层（ui/nav）里原先硬编码的中文文案。独立文件，不动 strings.xml。 -->
+<resources>
+    <!-- 分享面板的标题 -->
+    <string name="nav_share_chooser">分享消息</string>
+    <!-- 清缓存的 Snackbar，参数为 KB 数 -->
+    <string name="nav_cache_cleared">已清理 %1$d KB</string>
+    <!-- 回收孤立附件成功的 Snackbar，参数为 KB 数 -->
+    <string name="nav_attach_reclaimed">已回收 %1$d KB</string>
+    <!-- 回收孤立附件：没有可回收内容 -->
+    <string name="nav_attach_none">没有可回收的附件</string>
+</resources>

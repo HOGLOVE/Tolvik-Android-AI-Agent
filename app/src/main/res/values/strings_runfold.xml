@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 执行过程折叠块：折叠态固定两行（标题 / 副行），展开态才铺明细 -->
+    <string name="runfold_title_steps">执行中 · %1$d/%2$d</string>
+    <string name="runfold_sub_running">正在执行：%1$s</string>
+    <!-- 副行的「轮」是对话轮次，与上方「任务进度 · 第 x/y 步」的 plan 步骤不是一回事，故不共用「步」字 -->
+    <string name="runfold_sub_stats">已 %1$d 轮 · 工具 %2$d 次</string>
+    <string name="runfold_sub_thinking">思考共 %1$s</string>
+    <string name="runfold_title_done">执行过程 · %1$d 轮 · 工具 %2$d 次</string>
+    <string name="runfold_stat_all_ok">全部成功</string>
+    <string name="runfold_stat_failed">%1$d 次失败</string>
+    <string name="runfold_expand_cd">展开执行过程</string>
+    <string name="runfold_collapse_cd">收起执行过程</string>
+    <!-- 任务进度：运行中常驻在执行块上方，不随折叠块收起 -->
+    <string name="taskprogress_title">任务进度 · 第 %1$d/%2$d 步</string>
+    <!-- 收尾态：全部步骤完成后不再整块消失，停在「已完成 x/y」这一行（R1） -->
+    <string name="taskprogress_title_done">任务已完成 · %1$d/%2$d 步</string>
+    <!-- 折叠提示（1.23.93）：窗口只列当前步往后几步，被折叠的步骤必须报数，
+         否则长计划看起来「展示不完全」。%1$d=已完成数，%2$d=折叠掉的步数 -->
+    <string name="taskprogress_hidden_before">已完成 %1$d 步 · 另有 %2$d 步未在此展开</string>
+    <string name="taskprogress_hidden_after">后面还有 %1$d 步</string>
+    <!-- 失败/受阻计数：这类步骤不算完成，也不能与「未开始」同形 -->
+    <string name="taskprogress_issue_count">%1$d 步失败或受阻</string>
+</resources>

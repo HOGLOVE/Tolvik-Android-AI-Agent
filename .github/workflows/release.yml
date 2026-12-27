@@ -1,0 +1,244 @@
+name: Release APK
+
+# 手机无电脑发版工作流：
+# 1) 在仓库 Settings -> Secrets and variables -> Actions 中配置 4 个 Secret：
+#    - TOLVIK_KEYSTORE_BASE64（在 Tolvik Linux 终端运行 `base64 -w 0 ~/tolvik-release.jks` 的输出）
+#    - TOLVIK_STORE_PASSWORD
+#    - TOLVIK_KEY_ALIAS（例如 tolvik-release）
+#    - TOLVIK_KEY_PASSWORD
+# 2) 在 GitHub 网页 Actions -> Release APK 点 "Run workflow" 手动构建，
+#    或推送形如 v1.0.0 的 tag 自动创建 GitHub Release 并挂载签名 APK、GPL 源码包与 SHA256SUMS.txt。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: 发布前运行单元测试与插件回归
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+# 防止重复点击 / 多次触发同一 ref 的并发发版互相覆盖产物。
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: 构建私有签名 Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 校验签名 Secrets 是否已配置
+        env:
+          KEYSTORE_B64: ${{ secrets.TOLVIK_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.TOLVIK_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TOLVIK_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TOLVIK_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::缺少签名 Secrets，请在仓库 Settings -> Secrets -> Actions 中配置 TOLVIK_KEYSTORE_BASE64 / TOLVIK_STORE_PASSWORD / TOLVIK_KEY_ALIAS / TOLVIK_KEY_PASSWORD"
+            exit 1
+          fi
+
+      - name: 检出仓库
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: 校验 Tag 与 versionName 一致（仅 tag 触发）
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          EXPECTED="v${VERSION}"
+          if [ "${{ github.ref_name }}" != "$EXPECTED" ]; then
+            echo "::error::Tag ${{ github.ref_name }} 与 app/build.gradle.kts versionName 不一致（期望 $EXPECTED）"
+            exit 1
+          fi
+          echo "Tag 校验通过: ${{ github.ref_name }} == $EXPECTED"
+
+      - name: 设置 JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Android SDK 35 组件
+        run: |
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+        with:
+          gradle-version: wrapper
+          # 可选 Secret：与 ci.yml 保持一致，未配置时安全回退。
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: 生成 local.properties
+        run: echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > local.properties
+
+      - name: 解码私有 Keystore 到临时目录
+        env:
+          KEYSTORE_B64: ${{ secrets.TOLVIK_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 --decode > "$RUNNER_TEMP/tolvik-release.jks"
+
+      - name: 单元测试与插件回归（按需）
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests != false
+        env:
+          JVM_ARGS: '-Xmx4g -Dfile.encoding=UTF-8'
+          MAX_WORKERS: '2'
+          GRADLE_ARGS: '--no-daemon'
+        run: |
+          sh tools/ci.sh --fast
+
+      - name: 编译并签名 Release APK
+        env:
+          TOLVIK_STORE_FILE: ${{ runner.temp }}/tolvik-release.jks
+          TOLVIK_STORE_PASSWORD: ${{ secrets.TOLVIK_STORE_PASSWORD }}
+          TOLVIK_KEY_ALIAS: ${{ secrets.TOLVIK_KEY_ALIAS }}
+          TOLVIK_KEY_PASSWORD: ${{ secrets.TOLVIK_KEY_PASSWORD }}
+          GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: 校验 APK 签名并打印证书 SHA-256 指纹
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -m1 '^package:'
+          wc -c "$APK"
+          md5sum "$APK"
+          sha256sum "$APK"
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          cp "$APK" "Tolvik-${VERSION}-release.apk"
+          echo "RELEASE_APK=Tolvik-${VERSION}-release.apk" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: 准备 GPL/LGPL 对应源码归档并校验归档完整性
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/gpl-offer"
+          # proot 5.4.0 与 talloc 2.0.8 对应当前随包二进制的实际版本；
+          # 若后续升级了二进制或 rootfs，请同步更新下方版本常量并核对 SHA-256。
+          PROOT_TAG=v5.4.0
+          TALLOC_VER=2.0.8
+          APORTS_TAG=v3.21.8
+          ROOTFS=app/src/main/assets/linux/alpine_rootfs.dat
+          PROOT_TAR="$RUNNER_TEMP/gpl-offer/proot-${PROOT_TAG}.tar.gz"
+          TALLOC_TAR="$RUNNER_TEMP/gpl-offer/talloc-${TALLOC_VER}.tar.gz"
+          APORTS_TAR="$RUNNER_TEMP/gpl-offer/aports-${APORTS_TAG}.tar.gz"
+          curl -fL --retry 3 --retry-delay 2 "https://github.com/proot-me/proot/archive/refs/tags/${PROOT_TAG}.tar.gz" -o "$PROOT_TAR"
+          curl -fL --retry 3 --retry-delay 2 "https://www.samba.org/ftp/talloc/talloc-${TALLOC_VER}.tar.gz" -o "$TALLOC_TAR"
+          curl -fL --retry 3 --retry-delay 2 "https://codeload.github.com/alpinelinux/aports/tar.gz/refs/tags/${APORTS_TAG}" -o "$APORTS_TAR"
+          # 校验下载内容为有效 tar.gz 归档（防止上游返回错误页或截断）
+          for f in "$PROOT_TAR" "$TALLOC_TAR" "$APORTS_TAR"; do
+            tar -tzf "$f" >/dev/null
+          done
+          python3 - "$ROOTFS" "$RUNNER_TEMP/gpl-offer" "$VERSION" "$PROOT_TAG" "$TALLOC_VER" "$APORTS_TAG" <<'PY'
+          import gzip, hashlib, io, json, os, sys, tarfile, zipfile
+          rootfs, stage, version, proot_tag, talloc_ver, aports_tag = sys.argv[1:7]
+          def sha256_file(p):
+              h = hashlib.sha256()
+              with open(p, 'rb') as f:
+                  for b in iter(lambda: f.read(1 << 20), b''):
+                      h.update(b)
+              return h.hexdigest()
+          def detect_elf_versions(p):
+              data = open(p, 'rb').read()
+              found = set()
+              for needle in (b'5.4.0', b'TALLOC_2.0.8'):
+                  if needle in data:
+                      found.add(needle.decode())
+              return sorted(found)
+          t = tarfile.open(fileobj=io.BytesIO(gzip.decompress(open(rootfs, 'rb').read())))
+          dbname = [n for n in t.getnames() if n.endswith('apk/db/installed')][0]
+          pkgs = []
+          for blk in t.extractfile(dbname).read().decode().strip().split('\n\n'):
+              d = {}
+              for line in blk.splitlines():
+                  if ':' in line:
+                      k, v = line.split(':', 1)
+                      d.setdefault(k, v)
+              if 'P' in d:
+                  pkgs.append({'package': d['P'], 'version': d.get('V', ''), 'license': d.get('L', '')})
+          if not pkgs:
+              raise SystemExit('rootfs installed package list is empty')
+          def tar_entry(name, arc):
+              p = os.path.join(stage, name)
+              return {'archive': arc, 'sha256': sha256_file(p)}
+          proot_e = tar_entry('proot-' + proot_tag + '.tar.gz', 'proot/proot-' + proot_tag + '.tar.gz')
+          talloc_e = tar_entry('talloc-' + talloc_ver + '.tar.gz', 'talloc/talloc-' + talloc_ver + '.tar.gz')
+          aports_e = tar_entry('aports-' + aports_tag + '.tar.gz', 'alpine/aports-' + aports_tag + '.tar.gz')
+          proot_e.update({'version': proot_tag.lstrip('v'), 'license': 'GPL-2.0-or-later', 'upstream': 'https://github.com/proot-me/proot'})
+          talloc_e.update({'version': talloc_ver, 'license': 'LGPL-2.1-or-later', 'upstream': 'https://www.samba.org/ftp/talloc/'})
+          aports_e.update({'tag': aports_tag, 'upstream': 'https://gitlab.alpinelinux.org/alpine/aports'})
+          manifest = {
+              'project': 'Tolvik ' + version,
+              'purpose': 'Written offer for complete corresponding source of GPL/LGPL components distributed with the Tolvik APK, per licenses/GPL-WRITTEN-OFFER.md',
+              'offer_period': '3 years from receipt of the binary distribution',
+              'proot': proot_e,
+              'libtalloc': talloc_e,
+              'alpine_aports': aports_e,
+              'alpine_rootfs_gpl_packages': [p for p in pkgs if 'GPL' in p['license']],
+              'full_installed_package_list': pkgs,
+              'embedded_version_signals': detect_elf_versions('app/src/main/assets/linux/proot') + detect_elf_versions('app/src/main/assets/linux/libtalloc.so.2'),
+              'notes': [
+                  'Archive generated by .github/workflows/release.yml for this exact release version.',
+                  'aports archive contains APKBUILD + patches for every Alpine package; exact upstream source tarballs are referenced by each APKBUILD and publicly available.',
+                  'Tolvik Kotlin sources and accept4shim.so are original to this project (Apache-2.0), not GPL derivatives.'
+              ]
+          }
+          out = 'Tolvik-' + version + '-gpl-source-offer.zip'
+          with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+              z.writestr('MANIFEST.json', json.dumps(manifest, ensure_ascii=False, indent=2))
+              z.write(os.path.join(stage, 'proot-' + proot_tag + '.tar.gz'), 'proot/proot-' + proot_tag + '.tar.gz')
+              z.write(os.path.join(stage, 'talloc-' + talloc_ver + '.tar.gz'), 'talloc/talloc-' + talloc_ver + '.tar.gz')
+              z.write(os.path.join(stage, 'aports-' + aports_tag + '.tar.gz'), 'alpine/aports-' + aports_tag + '.tar.gz')
+          print('GPL_OFFER=' + out, os.path.getsize(out))
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('GPL_OFFER=' + out + '\n')
+          PY
+          echo "GPL 对应源码归档已生成: Tolvik-${VERSION}-gpl-source-offer.zip"
+
+      - name: 生成发布资产 SHA256SUMS.txt
+        run: |
+          sha256sum "${RELEASE_APK}" "${GPL_OFFER}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 上传 APK 与校验和构件（Actions 页面可直接下载）
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.RELEASE_APK }}
+          path: |
+            ${{ env.RELEASE_APK }}
+            SHA256SUMS.txt
+          retention-days: 30
+
+      - name: 上传 R8 mapping（如存在）
+        if: hashFiles('app/build/outputs/mapping/release/mapping.txt') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Tolvik-${{ env.VERSION }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: 挂载到 GitHub Release（仅 tag 触发）
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
+        with:
+          files: |
+            ${{ env.RELEASE_APK }}
+            ${{ env.GPL_OFFER }}
+            SHA256SUMS.txt
+          generate_release_notes: true
+
+      - name: 清理临时 Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tolvik-release.jks"

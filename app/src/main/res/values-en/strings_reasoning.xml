@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown when the reasoning duration is missing or too short to report seconds. -->
+    <string name="msg_reasoning_brief">Thought briefly</string>
+    <!-- Reasoning is still streaming: the title stays fixed, the body grows with each delta. -->
+    <string name="msg_reasoning_streaming">Thinking…</string>
+    <!-- Placeholder notice when an Anthropic redacted_thinking block has no plaintext. -->
+    <string name="msg_reasoning_redacted">(Contains redacted thinking)</string>
+</resources>

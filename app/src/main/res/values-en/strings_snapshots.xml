@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Snapshot history screen (snapshot_history). Key set must match values/strings_snapshots.xml.
+-->
+<resources>
+    <string name="snapui_title">Snapshot history</string>
+    <string name="snapui_subtitle">Last %1$d workspace write snapshots; restore them one by one</string>
+    <string name="snapui_refresh">Refresh</string>
+    <string name="snapui_loading">Loading snapshots…</string>
+    <string name="snapui_error">Could not load snapshots: %1$s</string>
+    <string name="snapui_retry">Retry</string>
+    <string name="snapui_empty_title">No snapshots yet</string>
+    <string name="snapui_empty_hint">Snapshots appear here after the AI writes, edits or deletes a file.</string>
+    <string name="snapui_meta">%1$s · %2$s</string>
+    <string name="snapui_expand">Show details</string>
+    <string name="snapui_collapse">Hide details</string>
+    <string name="snapui_detail_files">Files involved</string>
+    <string name="snapui_detail_diff">Change preview</string>
+    <string name="snapui_detail_more">%1$d more not shown</string>
+    <string name="snapui_restore">Restore</string>
+    <string name="snapui_restore_title">Restore this snapshot?</string>
+    <string name="snapui_restore_body">Files in the current workspace will be overwritten with the snapshot content. The entry is removed from history afterwards.</string>
+    <string name="snapui_restore_hint_delete">This snapshot created a file; restoring deletes %1$s.</string>
+    <string name="snapui_restore_hint_recreate">This snapshot deleted a file; restoring recreates %1$s.</string>
+    <string name="snapui_restore_hint_overwrite">Restoring writes %1$s back to the snapshot content.</string>
+    <string name="snapui_restore_done">Restored %1$s</string>
+    <string name="snapui_restore_failed">Restore failed: %1$s</string>
+    <string name="snapui_restore_not_found">This snapshot no longer exists; it may have been restored or cleared</string>
+    <string name="snapui_delete">Delete</string>
+    <string name="snapui_delete_title">Delete this snapshot record?</string>
+    <string name="snapui_delete_body">Only the history entry is removed; workspace files are untouched. This cannot be undone.</string>
+    <string name="snapui_deleted">Snapshot record deleted</string>
+    <string name="snapui_delete_missing">The record no longer exists</string>
+    <string name="snapui_clear">Clear history</string>
+    <string name="snapui_clear_title">Clear all snapshot records?</string>
+    <string name="snapui_clear_body">Only history is cleared; workspace files are untouched.</string>
+    <string name="snapui_cleared">History cleared</string>
+    <string name="snapui_badge">Belongs to workspace "%1$s"; switch to it first</string>
+    <string name="snapui_settings_subtitle">Review and restore workspace snapshots</string>
+</resources>

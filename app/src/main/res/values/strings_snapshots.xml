@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  快照历史页（snapshot_history）文案。键集必须与 values-en/strings_snapshots.xml 对齐。
+  与 strings_teamctl.xml 里的 snap_* 分开：那批是工作区页「改动历史」的旧文案，仍在用。
+-->
+<resources>
+    <string name="snapui_title">快照历史</string>
+    <string name="snapui_subtitle">最近 %1$d 条工作区写入快照，可逐条恢复</string>
+    <string name="snapui_refresh">刷新</string>
+    <string name="snapui_loading">正在读取快照…</string>
+    <string name="snapui_error">读取快照失败：%1$s</string>
+    <string name="snapui_retry">重试</string>
+    <string name="snapui_empty_title">还没有快照</string>
+    <string name="snapui_empty_hint">AI 写文件、改文件或删文件之后，这里会出现可恢复的快照。</string>
+    <string name="snapui_meta">%1$s · %2$s</string>
+    <string name="snapui_expand">展开详情</string>
+    <string name="snapui_collapse">收起详情</string>
+    <string name="snapui_detail_files">涉及文件</string>
+    <string name="snapui_detail_diff">改动预览</string>
+    <string name="snapui_detail_more">还有 %1$d 项未显示</string>
+    <string name="snapui_restore">恢复</string>
+    <string name="snapui_restore_title">恢复这条快照？</string>
+    <string name="snapui_restore_body">当前工作区文件将被快照内容覆盖，恢复后这条记录会从历史中移除。</string>
+    <string name="snapui_restore_hint_delete">该快照记录的是「新建文件」，恢复会删除 %1$s。</string>
+    <string name="snapui_restore_hint_recreate">该快照记录的是「删除文件」，恢复会重建 %1$s。</string>
+    <string name="snapui_restore_hint_overwrite">恢复会把 %1$s 覆盖回快照里的内容。</string>
+    <string name="snapui_restore_done">已恢复 %1$s</string>
+    <string name="snapui_restore_failed">恢复失败：%1$s</string>
+    <string name="snapui_restore_not_found">该快照已不存在，可能已被恢复或清理</string>
+    <string name="snapui_delete">删除</string>
+    <string name="snapui_delete_title">删除这条快照记录？</string>
+    <string name="snapui_delete_body">只从历史里移除，不会改动工作区文件。此操作不可撤销。</string>
+    <string name="snapui_deleted">已删除快照记录</string>
+    <string name="snapui_delete_missing">该记录已不存在</string>
+    <string name="snapui_clear">清空历史</string>
+    <string name="snapui_clear_title">清空全部快照记录？</string>
+    <string name="snapui_clear_body">只清空历史记录，不会改动工作区文件。</string>
+    <string name="snapui_cleared">历史已清空</string>
+    <string name="snapui_badge">属于工作区「%1$s」，请先切换到它</string>
+    <!-- 设置页「工作区」组里的入口副标题 -->
+    <string name="snapui_settings_subtitle">查看并恢复工作区写入前的快照</string>
+</resources>

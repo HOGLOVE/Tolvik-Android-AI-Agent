@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Memory center UI phase 2 (1.21.20) strings; kept in a separate file. -->
+<resources>
+    <string name="mem2_tab_current">Current</string>
+    <string name="mem2_tab_pending">Needs review</string>
+    <string name="mem2_tab_archived">Archived</string>
+    <string name="mem2_tab_stale">Unused</string>
+    <string name="mem2_stale_hint">These memories were never used in any conversation and have not been updated for over 30 days. Select them to delete.</string>
+    <string name="mem2_search_hint">Search content or keywords</string>
+    <string name="mem2_search_clear">Clear search</string>
+    <string name="mem2_empty">No memories in this tab yet</string>
+    <string name="mem2_selected_count">%1$d selected</string>
+    <string name="mem2_enable">Enable</string>
+    <string name="mem2_disable">Disable</string>
+    <string name="mem2_delete">Delete</string>
+    <string name="mem2_change_category">Change category</string>
+    <string name="mem2_copy_markdown">Copy Markdown</string>
+    <string name="mem2_copy_empty">Nothing to copy</string>
+    <string name="mem2_copied">Copied</string>
+    <string name="mem2_cancel">Cancel</string>
+    <string name="mem2_select_all">Select all</string>
+    <string name="mem2_select_hint">Long-press an item to select multiple</string>
+    <string name="mem2_category_title">Choose category</string>
+    <string name="mem2_badge_disabled">Disabled</string>
+    <!-- Governance view (1.23.104): surface memories worth cleaning instead of scanning the whole library. -->
+    <string name="mem2_badge_never_used">Never used</string>
+    <string name="mem2_used_times">Used %1$d times</string>
+    <string name="mem2_governance_never_used">%1$d never used</string>
+    <string name="mem2_governance_expired">%1$d expired</string>
+    <string name="mem2_governance_conflict">%1$d need review</string>
+</resources>

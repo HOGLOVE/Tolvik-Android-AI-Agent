@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Usage & spend budget strings (1.21.52, spend cap added in 1.23.44). Kept in its own file, see values/strings_budget.xml. -->
+<resources>
+    <string name="budget_title">Usage &amp; spend caps</string>
+    <string name="budget_entry_subtitle">Daily / per-session token caps and a daily spend cap — warn before, block after</string>
+
+    <string name="budget_daily_label">Daily cap (tokens)</string>
+    <string name="budget_session_label">Per-session cap (tokens)</string>
+    <string name="budget_cost_label">Daily spend cap (USD)</string>
+    <string name="budget_input_hint">0 or empty means unlimited</string>
+    <string name="budget_cost_hint">e.g. 2.00; 0 or empty means unlimited</string>
+    <string name="budget_input_invalid">Enter a non-negative integer; 0 or empty means unlimited</string>
+    <string name="budget_cost_invalid">Enter a non-negative number (e.g. 2 or 2.50); 0 or empty means unlimited</string>
+
+    <string name="budget_desc">Once a cap is reached no further model requests are sent; a notice is posted in the chat instead. Daily usage resets at local midnight; session usage counts from that session\'s first message. The caps are independent — hitting any one blocks.</string>
+    <string name="budget_cost_note">The spend cap is converted using the model prices in settings; it has no effect until prices are filled in.</string>
+    <string name="budget_warn_note" formatted="false">At 80% of the daily cap you get one notice in the chat (no blocking).</string>
+
+    <string name="budget_usage_title">Current usage</string>
+    <string name="budget_usage_today">Used today: %1$s</string>
+    <string name="budget_usage_cost">Cost today: %1$s</string>
+    <string name="budget_usage_session">Latest session: %1$s</string>
+    <string name="budget_usage_session_none">Latest session: — (no sessions yet)</string>
+    <string name="budget_unlimited">Unlimited</string>
+    <string name="budget_saved">Saved</string>
+
+    <string name="budget_clear">Turn off all caps</string>
+</resources>

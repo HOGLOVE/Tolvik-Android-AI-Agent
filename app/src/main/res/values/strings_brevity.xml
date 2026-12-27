@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 回复篇幅档位（Verbosity）相关文案；与 values/strings.xml 同键会由本文件覆盖。 -->
+<resources>
+    <string name="settings_reply_style_title">回复风格</string>
+    <string name="settings_reply_style_desc">控制 AI 回复的篇幅与详略</string>
+    <string name="verbosity_picker_title">回复风格</string>
+    <string name="verbosity_picker_hint">简洁档会要求 AI 结论先行、不写过程旁白；部分模型可能仍会超长。</string>
+    <string name="verbosity_concise">简洁</string>
+    <string name="verbosity_concise_desc">结论先行，默认不超过 300 字，禁过程旁白（默认）</string>
+    <string name="verbosity_normal">默认</string>
+    <string name="verbosity_normal_desc">结论先行，按需补充，不额外限制篇幅</string>
+    <string name="verbosity_detailed">详细</string>
+    <string name="verbosity_detailed_desc">允许展开细节与步骤，适合排查问题</string>
+</resources>

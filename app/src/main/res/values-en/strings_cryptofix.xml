@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Visible errors when saving settings or switching model fails -->
+    <string name="chat_model_switch_failed">Failed to switch model: %1$s</string>
+    <string name="settings_save_failed">Failed to save settings: %1$s</string>
+</resources>

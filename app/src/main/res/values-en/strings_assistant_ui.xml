@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="asst_tab_general">General</string>
+    <string name="asst_tab_capability">Capabilities</string>
+    <string name="asst_tab_memory_count">Memory (%1$d)</string>
+    <string name="asst_tab_memory_off">Memory (Off)</string>
+    <string name="asst_tab_memory_global">Memory (Global)</string>
+    <string name="asst_save">Save</string>
+    <string name="asst_reset">Reset</string>
+    <string name="asst_done">Done</string>
+    <string name="asst_follow_global_short">Global</string>
+
+    <string name="asst_prompt_vars_tap">Tap to insert:</string>
+    <string name="asst_prompt_sheet_title">Edit System Prompt</string>
+    <string name="asst_prompt_char_count">%1$d chars</string>
+
+    <string name="asst_tools_sheet_title">Customize Assistant Tools</string>
+    <string name="asst_subagent_tools_sheet_title">Customize Sub-Agent Tools</string>
+    <string name="asst_tools_search_hint">Search tool name or description…</string>
+    <string name="asst_tools_enable_all">Select All</string>
+    <string name="asst_tools_disable_all">Clear All</string>
+    <string name="asst_tools_row_label">Available Tools</string>
+    <string name="asst_subagent_tools_row_label">Sub-Agent Tools</string>
+    <string name="asst_tools_summary_follow">Follow global (%1$d)</string>
+    <string name="asst_tools_summary_custom">Custom (%1$d/%2$d)</string>
+
+    <string name="asst_memory_policy_title">Assistant Memory Policy</string>
+    <string name="asst_memory_mode_all">All</string>
+    <string name="asst_memory_mode_global">Global only</string>
+    <string name="asst_memory_mode_off">Off</string>
+    <string name="asst_memory_status_all">All active</string>
+    <string name="asst_memory_status_global">Global only</string>
+    <string name="asst_memory_status_off">Disabled</string>
+    <string name="asst_memory_desc_all">All enabled: injects both assistant-specific and global memories.</string>
+    <string name="asst_memory_desc_global">Global only: blocks assistant-specific memory recall and auto-extraction; global memories still apply.</string>
+    <string name="asst_memory_desc_off">Disabled: no assistant or global memories are recalled or auto-extracted; existing items are preserved.</string>
+    <string name="asst_memory_auto_extract">Auto-extract memories after chat</string>
+    <string name="asst_memory_auto_extract_sub_on">Follows global auto-memory switch</string>
+    <string name="asst_memory_auto_extract_sub_off">Paused for this assistant; manual add still works</string>
+    <string name="asst_memory_auto_extract_sub_blocked">Paused in current mode</string>
+    <string name="asst_memory_search_hint">Search assistant memories…</string>
+    <string name="asst_memory_count_active">%1$d assistant memories · Manage global memories in Memory</string>
+    <string name="asst_memory_count_inactive">%1$d assistant memories (not injected) · Manage global memories in Memory</string>
+    <string name="asst_memory_expand">Expand</string>
+    <string name="asst_memory_collapse">Collapse</string>
+    <string name="asst_copy">Copy</string>
+    <string name="asst_memory_search_empty">No matching assistant memories</string>
+    <string name="assistant_picker_switch_cd">Switch AI assistant</string>
+    <string name="assistant_picker_default_desc">Use global default settings</string>
+    <string name="assistant_picker_model_hint">Model: %1$s</string>
+</resources>

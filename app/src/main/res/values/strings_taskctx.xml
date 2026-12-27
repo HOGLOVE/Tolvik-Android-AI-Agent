@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  未完成任务上下文（1.10.3）：分享入口二选一、会话抽屉「未完成」徽标与继续菜单。
+  不放 strings.xml：新文案单独建片，避免与既有键混在一起难审。
+-->
+<resources>
+    <!-- 分享内容进来时，当前会话已有历史：问用户带到哪里。 -->
+    <string name="taskctx_share_title">把这段内容带到哪里？</string>
+    <string name="taskctx_share_current">带到当前会话</string>
+    <string name="taskctx_share_new">另开新会话</string>
+    <string name="taskctx_share_current_desc">连同最近一次未完成的任务一起带入，AI 能接着原来的事做</string>
+    <string name="taskctx_share_new_desc">从空白会话开始，AI 会自动带上最近一次未完成的任务</string>
+
+    <!-- 会话抽屉里的中断会话。 -->
+    <string name="taskctx_unfinished_badge">⚡未完成</string>
+    <string name="taskctx_unfinished_desc">这个会话的任务被手动停止，尚未完成</string>
+    <string name="taskctx_continue_with_context">以此为上下文继续</string>
+</resources>
