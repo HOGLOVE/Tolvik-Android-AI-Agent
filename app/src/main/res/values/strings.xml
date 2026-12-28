@@ -1057,7 +1057,7 @@
     <string name="ws_delete_message">「%1$s」将从列表中移除。</string>
     <string name="ws_delete_files_option">同时删除目录及其中全部文件</string>
     <string name="ws_default_name">工作区 %1$d</string>
-    <string name="ws_manage_hint">点击工作区切换为当前使用。右上角 + 可添加本地目录或外部目录；本地工作区位于 App 私有目录，内置目录不可重命名或删除。</string>
+    <string name="ws_manage_hint">点击工作区仅浏览文件，点左侧单选框可设为当前默认工作区（不影响执行中的任务）。右上角 + 可添加本地目录或外部目录；本地工作区位于 App 私有目录，内置目录不可重命名或删除。</string>
     <string name="ws_msg_created">已创建并切换到「%1$s」</string>
     <string name="ws_msg_renamed">已重命名为「%1$s」</string>
     <string name="ws_msg_removed">已从列表移除工作区</string>

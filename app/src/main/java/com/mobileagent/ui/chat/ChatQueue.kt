@@ -1,5 +1,6 @@
 package com.mobileagent.ui.chat
 
+import com.mobileagent.data.workspace.Workspace
 import com.mobileagent.model.Attachment
 import com.mobileagent.model.SessionEntity
 import com.mobileagent.model.SessionOverride
@@ -24,7 +25,11 @@ data class QueuedMessage(
     /** 入队时刻该会话实际生效的覆盖；空 = 继承全局。 */
     val override: SessionOverride = SessionOverride.NONE,
     /** 入队时刻该会话所属助手；null = 查不到归属（默认助手无实体行时可为 -1）。 */
-    val personaId: Long? = null
+    val personaId: Long? = null,
+    /** 入队时刻冻结的工作区快照；续发时沿用，避免排队期间切全局工作区导致串目录。 */
+    val workspace: Workspace? = null,
+    /** 入队时刻冻结的工作区显示名（纯内存字符串，避免主线程 SAF 查询）。 */
+    val workspaceName: String? = null
 )
 
 /**
@@ -46,7 +51,11 @@ data class SendPayload(
     /** 发送时刻该会话实际生效的覆盖；派发侧只用它，不回读界面。 */
     val override: SessionOverride = SessionOverride.NONE,
     /** 发送时刻该会话所属助手；派发侧只用它，不回读活跃助手。 */
-    val personaId: Long? = null
+    val personaId: Long? = null,
+    /** 发送/入队时刻冻结的工作区快照；null 时由派发侧即时捕获当前工作区。 */
+    val workspace: Workspace? = null,
+    /** 发送/入队时刻冻结的工作区显示名；null 时由派发侧从 baseSettings 解析。 */
+    val workspaceName: String? = null
 )
 
 /**
@@ -61,7 +70,9 @@ fun buildSendPayload(
     attachments: List<Attachment>,
     quoted: QuotedMessage?,
     override: SessionOverride = SessionOverride.NONE,
-    personaId: Long? = null
+    personaId: Long? = null,
+    workspace: Workspace? = null,
+    workspaceName: String? = null
 ): SendPayload {
     val trimmed = typedText.trim()
     return SendPayload(
@@ -74,7 +85,9 @@ fun buildSendPayload(
         attachments = attachments,
         quoted = quoted,
         override = override,
-        personaId = personaId
+        personaId = personaId,
+        workspace = workspace,
+        workspaceName = workspaceName
     )
 }
 

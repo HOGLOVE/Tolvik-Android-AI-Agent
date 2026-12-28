@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.ToolTrust
 import com.mobileagent.agent.stringArg
@@ -159,7 +161,7 @@ class ShellTool(
         // 需要真实路径才能挂进容器：内置与本地工作区总有；SAF 外部目录只有内置外部存储
         // provider 的目录能反解（见 SafRealPath），云盘 / 第三方选择器反解不出，退回拒绝。
         // 拒绝时带上具体原因：反解失败有六种可能，只说「不支持」在真机上无法定位。
-        val localRoot = when (val workspace = provider.current()) {
+        val localRoot = when (val workspace = provider.currentForRun()) {
             is InternalWorkspace -> workspace.rootPath()
             else -> workspace.realPath()
                 ?: return@withContext ToolResult.error(

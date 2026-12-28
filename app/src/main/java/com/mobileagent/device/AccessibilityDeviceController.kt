@@ -265,7 +265,7 @@ class AccessibilityDeviceController(
             ?.drop(19)
             ?.forEach { runCatching { it.delete() } }
         val file = File(screenshotDir, "shot-${System.currentTimeMillis()}.png")
-        val software = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+        val software = if (bitmap.config == Bitmap.Config.HARDWARE) {
             bitmap.copy(Bitmap.Config.ARGB_8888, false)
         } else {
             null

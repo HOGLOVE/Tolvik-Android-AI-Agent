@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.currentRunSessionId
 import com.mobileagent.agent.stringArg
@@ -73,7 +75,7 @@ class VideoTool(
         val duration = (args["duration"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
         val rawImageUrl = args.stringArg("image_url").trim()
 
-        val workspace = workspaceProvider.current()
+        val workspace = workspaceProvider.currentForRun()
         val resolvedImageUrl = resolveVideoImageUrl(rawImageUrl) { relPath ->
             workspace.localPath(relPath)?.let { lp ->
                 val f = java.io.File(lp)

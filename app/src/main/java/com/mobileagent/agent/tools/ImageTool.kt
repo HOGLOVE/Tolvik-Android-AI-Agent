@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.currentRunSessionId
 import com.mobileagent.agent.stringArg
@@ -96,7 +98,7 @@ class ImageTool(
             )
         }
 
-        val workspace = workspaceProvider.current()
+        val workspace = workspaceProvider.currentForRun()
         // 产物名带会话 id 前缀：两个会话并发出图时各写各的文件，不会互相覆盖。
         val name = imageArtifactPath()
         val saved = workspace.writeBytes(name, bytes)

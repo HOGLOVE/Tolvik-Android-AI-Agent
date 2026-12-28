@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -76,6 +77,8 @@ fun WorkspaceListScreen(
     activeUri: String,
     activeLocalId: String,
     message: String?,
+    onOpenLocal: (String) -> Unit,
+    onOpenExternal: (String) -> Unit,
     onActivateLocal: (String) -> Unit,
     onActivateExternal: (String) -> Unit,
     onAddLocal: (String) -> Unit,
@@ -167,7 +170,8 @@ fun WorkspaceListScreen(
                                 name = item.name,
                                 isLocal = true,
                                 active = active,
-                                onClick = { onActivateLocal(item.localId) },
+                                onClick = { onOpenLocal(item.localId) },
+                                onSetActive = { onActivateLocal(item.localId) },
                                 trailing = {
                                     if (item.isInternal) {
                                         Icon(
@@ -196,7 +200,8 @@ fun WorkspaceListScreen(
                                 name = item.name,
                                 isLocal = false,
                                 active = active,
-                                onClick = { onActivateExternal(item.uri) },
+                                onClick = { onOpenExternal(item.uri) },
+                                onSetActive = { onActivateExternal(item.uri) },
                                 trailing = {
                                     IconButton(onClick = { onRemoveExternal(item.uri) }) {
                                         Icon(
@@ -265,6 +270,7 @@ private fun WorkspaceItemRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.page, vertical = 14.dp),
+    onSetActive: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
     Row(
@@ -274,6 +280,12 @@ private fun WorkspaceItemRow(
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (onSetActive != null) {
+            RadioButton(
+                selected = active,
+                onClick = { if (!active) onSetActive() }
+            )
+        }
         Icon(
             imageVector = if (isLocal) {
                 Icons.Default.Folder
@@ -636,8 +648,8 @@ fun WorkspaceScreen(
     if (showWorkspacePicker) {
         WorkspacePickerDialog(
             workspaces = state.workspaces,
-            activeUri = state.activeUri,
-            activeLocalId = state.activeLocalId,
+            activeUri = state.browsingUri,
+            activeLocalId = state.browsingLocalId,
             onSelect = { item ->
                 showWorkspacePicker = false
                 guarded {

@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -11,6 +13,8 @@ import com.mobileagent.agent.extension.ExtensionRepository
 import com.mobileagent.agent.extension.allocateUniqueSkillDirName
 import com.mobileagent.data.workspace.Workspace
 import com.mobileagent.data.workspace.WorkspaceProvider
+import com.mobileagent.data.workspace.WorkspaceReadLimit
+import com.mobileagent.model.Attachment
 import com.mobileagent.model.MAX_SKILL_RESOURCES
 import com.mobileagent.model.MAX_SKILL_RESOURCE_BYTES
 import com.mobileagent.model.SkillConfig
@@ -53,7 +57,7 @@ class ZipDirTool(private val provider: WorkspaceProvider) : AgentTool {
     override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
         val dir = args.stringArg("path").trim().trim('/')
         if (dir.isBlank()) return@withContext ToolResult.error("zip_dir 需要 path")
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
 
         val entries = collectZipEntries(workspace, dir)
             ?: return@withContext ToolResult.error("目录内容超过打包上限（$MAX_FILES 个文件 / ${MAX_BYTES / 1024 / 1024} MB）")
@@ -201,14 +205,15 @@ class UnzipTool(private val provider: WorkspaceProvider) : AgentTool {
         val safeOut = sanitizeZipEntryPath(rawOut)
             ?: return@withContext ToolResult.error("非法解压目标目录：$rawOut")
 
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
+        val zipReadLimit = WorkspaceReadLimit.MAX_BINARY_BYTES
         workspace.localPath(zipPath)?.let { lp ->
             val f = File(lp)
-            if (f.isFile && f.length() > MAX_BYTES) {
-                return@withContext ToolResult.error("zip 文件超过读取上限（${MAX_BYTES / 1024 / 1024} MB）")
+            if (f.isFile && f.length() > zipReadLimit) {
+                return@withContext ToolResult.error("zip 文件超过读取上限（${zipReadLimit / 1024 / 1024} MB）")
             }
         }
-        val zipBytes = workspace.readBytesCapped(zipPath, MAX_BYTES).getOrElse {
+        val zipBytes = workspace.readBytesCapped(zipPath, zipReadLimit).getOrElse {
             return@withContext ToolResult.error("读取 zip 失败：${it.message}")
         }
         val entries = readSafeZipEntries(zipBytes).getOrElse {
@@ -227,7 +232,74 @@ class UnzipTool(private val provider: WorkspaceProvider) : AgentTool {
 }
 
 /**
- * 通过系统分享面板向外分享工作区文件（统一复制至 cacheDir/shared/ 再经 FileProvider 授权，
+ * 把工作区内的视频、图片或文件作为附件直接发送到当前聊天会话中展示/播放。
+ * 仅在应用内展示，不离开沙箱，因此无需逐次确认弹窗；内部工作区零拷贝，SAF 工作区流式复制。
+ */
+class AttachFileTool internal constructor(
+    private val workspaceResolver: suspend () -> Workspace,
+    private val attachmentsDir: File?,
+    private val maxBytes: Long = WorkspaceReadLimit.MAX_STREAM_COPY_BYTES
+) : AgentTool {
+
+    constructor(
+        provider: WorkspaceProvider,
+        attachmentsDir: File?
+    ) : this(
+        workspaceResolver = { provider.currentForRun() },
+        attachmentsDir = attachmentsDir
+    )
+
+    override val name = "attach_file"
+    override val description =
+        "把工作区内的视频、图片或文件直接作为附件发到当前聊天会话中内联展示或播放（例如把生成的 MP4 视频直接发进会话页观看，" +
+            "支持最大 ${WorkspaceReadLimit.MAX_STREAM_COPY_BYTES / 1024 / 1024}MB，仅在应用内展示）。如需导出给其他应用请用 share_file。"
+    override val requiredArgs = listOf("path")
+
+    override fun properties(): JsonObject = buildJsonObject {
+        putJsonObject("path") { put("type", "string"); put("description", "工作区内的相对文件路径，例如 demo.mp4 或 images/out.png") }
+        putJsonObject("mime") { put("type", "string"); put("description", "可选 MIME 类型（默认按文件扩展名自动识别）") }
+        putJsonObject("name") { put("type", "string"); put("description", "可选展示文件名（默认使用原文件名）") }
+    }
+
+    override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
+        val rawPath = args.stringArg("path").trim().trim('/')
+        val safePath = sanitizeZipEntryPath(rawPath)
+            ?: return@withContext ToolResult.error("非法文件路径：$rawPath")
+
+        val workspace = workspaceResolver()
+        val resolved = resolveChatMediaAttachmentFile(
+            workspace = workspace,
+            relativePath = safePath,
+            attachmentsDir = attachmentsDir,
+            maxBytes = maxBytes
+        ).getOrElse {
+            return@withContext ToolResult.error("准备会话附件失败：${it.message}")
+        }
+
+        val defaultName = safePath.substringAfterLast('/')
+        val displayName = args.stringArg("name").trim().ifBlank { defaultName }
+        val mime = args.stringArg("mime").trim().ifBlank { inferAttachmentMime(defaultName) }
+        val kind = when {
+            mime.startsWith("video/") -> Attachment.KIND_VIDEO
+            mime.startsWith("image/") -> Attachment.KIND_IMAGE
+            mime.startsWith("text/") || mime == "application/json" -> Attachment.KIND_TEXT
+            else -> Attachment.KIND_OTHER
+        }
+        val attachment = Attachment(
+            path = resolved.path,
+            name = displayName,
+            mime = mime,
+            kind = kind
+        )
+        ToolResult.ok(
+            text = "已将文件附到当前会话：$safePath（${formatAttachmentSize(resolved.sizeBytes)}，$mime）",
+            attachments = listOf(attachment)
+        )
+    }
+}
+
+/**
+ * 通过系统分享面板向外分享工作区文件（统一流式复制至 cacheDir/shared/ 再经 FileProvider 授权，
  * 兼容内置、本地与 SAF 三类工作区，不暴露真实目录，无需改动 file_paths.xml）。
  */
 class ShareFileTool(
@@ -237,7 +309,9 @@ class ShareFileTool(
 ) : AgentTool {
 
     override val name = "share_file"
-    override val description = "调用系统分享面板分享工作区内的单个文件（需逐次确认）"
+    override val description =
+        "调用系统分享面板将工作区内的单个文件导出/分享给其他应用（支持最大 ${MAX_SHARE_BYTES / 1024 / 1024}MB，需逐次确认）。" +
+            "如仅需在当前聊天页内直接观看视频或查看图片，请改用 attach_file。"
     override val requiredArgs = listOf("path")
     override val confirmPerCall: Boolean = true
 
@@ -258,42 +332,18 @@ class ShareFileTool(
         val safePath = sanitizeZipEntryPath(rawPath)
             ?: return@withContext ToolResult.error("非法文件路径：$rawPath")
 
-        val workspace = provider.current()
-        workspace.localPath(safePath)?.let { lp ->
-            val f = File(lp)
-            if (f.isFile && f.length() > MAX_BYTES) {
-                return@withContext ToolResult.error("文件超过分享上限（${MAX_BYTES / 1024 / 1024} MB）")
-            }
-        }
-        val bytes = workspace.readBytesCapped(safePath, MAX_BYTES).getOrElse {
-            return@withContext ToolResult.error("读取文件失败：${it.message}")
-        }
-
+        val workspace = provider.currentForRun()
         val sharedRoot = File(context.cacheDir, "shared")
-        val expireBefore = System.currentTimeMillis() - 60L * 60L * 1000L
-        sharedRoot.listFiles()?.forEach { child ->
-            if (child.lastModified() < expireBefore) runCatching { child.deleteRecursively() }
+        val prepared = prepareSharedFile(workspace, safePath, sharedRoot, MAX_SHARE_BYTES).getOrElse {
+            return@withContext ToolResult.error("准备分享文件失败：${it.message}")
         }
-        val shareDir = File(sharedRoot, java.util.UUID.randomUUID().toString()).apply { mkdirs() }
-        val fileName = safePath.substringAfterLast('/')
-        val tempFile = File(shareDir, fileName)
-        runCatching {
-            tempFile.writeBytes(bytes)
-        }.getOrElse {
-            runCatching { shareDir.deleteRecursively() }
-            return@withContext ToolResult.error("准备分享缓存失败：${it.message}")
-        }
-
-        val ext = fileName.substringAfterLast('.', missingDelimiterValue = "").lowercase()
-        val mime = if (ext.isNotEmpty()) {
-            MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-        } else {
-            "*/*"
-        }
+        val shareDir = prepared.file.parentFile
+        val fileName = prepared.file.name
+        val mime = inferAttachmentMime(fileName, fallback = "*/*")
         val uri = runCatching {
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", prepared.file)
         }.getOrElse {
-            runCatching { shareDir.deleteRecursively() }
+            runCatching { shareDir?.deleteRecursively() }
             return@withContext ToolResult.error("生成 FileProvider URI 失败：${it.message}")
         }
 
@@ -310,16 +360,85 @@ class ShareFileTool(
             runCatching {
                 context.startActivity(chooser)
             }.fold(
-                onSuccess = { ToolResult.ok("已打开系统分享面板：$safePath（${bytes.size / 1024} KB）") },
+                onSuccess = { ToolResult.ok("已打开系统分享面板：$safePath（${formatAttachmentSize(prepared.sizeBytes)}）") },
                 onFailure = { ToolResult.error("无法拉起分享面板：${it.message}") }
             )
         }
     }
 }
 
+internal data class PreparedSharedFile(
+    val file: File,
+    val sizeBytes: Long
+)
+
+/**
+ * 将工作区文件流式拷贝到 `cacheDir/shared/<uuid>/` 用于 FileProvider 分享，
+ * 并顺手清理 1 小时以前的旧缓存，避免大视频反复分享堆积缓存。
+ */
+internal fun prepareSharedFile(
+    workspace: Workspace,
+    safePath: String,
+    sharedRoot: File,
+    maxBytes: Long = MAX_SHARE_BYTES
+): Result<PreparedSharedFile> {
+    val expireBefore = System.currentTimeMillis() - 60L * 60L * 1000L
+    sharedRoot.listFiles()?.forEach { child ->
+        if (child.lastModified() < expireBefore) runCatching { child.deleteRecursively() }
+    }
+    val shareDir = File(sharedRoot, UUID.randomUUID().toString()).apply { mkdirs() }
+    val fileName = safePath.substringAfterLast('/')
+    val tempFile = File(shareDir, fileName)
+    return workspace.copyTo(safePath, tempFile, maxBytes).map { copiedBytes ->
+        PreparedSharedFile(tempFile, copiedBytes)
+    }.onFailure {
+        runCatching { shareDir.deleteRecursively() }
+    }
+}
+
+internal fun inferAttachmentMime(
+    fileName: String,
+    fallback: String = "application/octet-stream"
+): String {
+    val ext = fileName.substringAfterLast('.', missingDelimiterValue = "").lowercase(java.util.Locale.ROOT)
+    if (ext.isEmpty()) return fallback
+    val builtIn = when (ext) {
+        "mp4", "m4v" -> "video/mp4"
+        "webm" -> "video/webm"
+        "mov" -> "video/quicktime"
+        "mkv" -> "video/x-matroska"
+        "avi" -> "video/x-msvideo"
+        "3gp" -> "video/3gpp"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        "svg" -> "image/svg+xml"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "ogg" -> "audio/ogg"
+        "m4a" -> "audio/mp4"
+        "pdf" -> "application/pdf"
+        "txt", "log", "csv", "md" -> "text/plain"
+        "json" -> "application/json"
+        "zip" -> "application/zip"
+        else -> null
+    }
+    if (builtIn != null) return builtIn
+    return runCatching { MimeTypeMap.getSingleton()?.getMimeTypeFromExtension(ext) }.getOrNull() ?: fallback
+}
+
+internal fun formatAttachmentSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> "${bytes / 1024L} KB"
+    else -> "$bytes B"
+}
+
 /** 工作区目录打包/安装工具共用的上限。 */
 private const val MAX_FILES = 500
 private const val MAX_BYTES = 32L * 1024 * 1024
+internal const val MAX_SHARE_BYTES = WorkspaceReadLimit.MAX_STREAM_COPY_BYTES
 private const val MAX_DEPTH = 12
 
 /**
@@ -349,7 +468,7 @@ class InstallPluginTool(
         val path = args.stringArg("path").trim().trim('/')
         if (path.isBlank()) return@withContext ToolResult.error("install_plugin 需要 path")
 
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val temp = File.createTempFile("plugin-install-", ".zip", context.cacheDir)
         try {
             val isDir = workspace.list(path).isSuccess
@@ -361,14 +480,9 @@ class InstallPluginTool(
                 if (entries.isEmpty()) return@withContext ToolResult.error("目录为空：$path")
                 temp.writeBytes(ZipWriter.build(entries))
             } else {
-                val localSize = workspace.localPath(path)?.let { File(it).takeIf(File::isFile)?.length() }
-                if (localSize != null && localSize > MAX_BYTES) {
-                    return@withContext ToolResult.error("插件包超过上限（${MAX_BYTES / 1024 / 1024} MB）")
-                }
-                val bytes = workspace.readBytesCapped(path, MAX_BYTES).getOrElse {
+                workspace.copyTo(path, temp, MAX_BYTES).getOrElse {
                     return@withContext ToolResult.error("读取失败：${it.message}")
                 }
-                temp.writeBytes(bytes)
             }
 
             repository.installPlugin(Uri.fromFile(temp)).fold(
@@ -425,7 +539,7 @@ class InstallSkillTool(
         val path = args.stringArg("path").trim().trim('/')
         if (path.isBlank()) return@withContext ToolResult.error("install_skill 需要 path")
 
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         // 目录优先判断：list 成功说明是目录，否则当文件读。
         val isDir = workspace.list(path).isSuccess
         val entries: Map<String, ByteArray>? = if (isDir) {

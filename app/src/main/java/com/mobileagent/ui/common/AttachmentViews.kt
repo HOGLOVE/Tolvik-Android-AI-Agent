@@ -1,9 +1,12 @@
 package com.mobileagent.ui.common
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.util.LruCache
 import android.media.ThumbnailUtils
 import android.net.Uri
@@ -17,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -147,7 +152,17 @@ fun rememberVideoThumbnail(path: String): ImageBitmap? {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(path)
-                    retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(
+                            0L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            MAX_THUMB_DIMENSION,
+                            MAX_THUMB_DIMENSION
+                        )
+                    } else {
+                        retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    }
+                    downscaleBitmapIfNeeded(frame, MAX_THUMB_DIMENSION)
                 } finally {
                     runCatching { retriever.release() }
                 }
@@ -181,6 +196,7 @@ private fun openVideoWithSystemPlayer(
                 Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, attachment.mime.ifBlank { "video/*" })
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
             context.startActivity(intent)
@@ -189,6 +205,84 @@ private fun openVideoWithSystemPlayer(
             com.mobileagent.util.AppLog.error("attachment", "打开视频附件失败：${attachment.path}", error)
         }
     }
+}
+
+private fun shareAttachmentFile(
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
+    attachment: Attachment
+) {
+    scope.launch {
+        runCatching {
+            val chooser = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val target = resolveAllowedAttachmentFile(context, attachment.path)
+                    ?: throw SecurityException("拒绝分享受限目录之外的文件：${attachment.path}")
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    target
+                )
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = attachment.mime.ifBlank { "*/*" }
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                Intent.createChooser(sendIntent, attachment.name).apply {
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(chooser)
+        }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            com.mobileagent.util.AppLog.error("attachment", "分享附件失败：${attachment.path}", error)
+        }
+    }
+}
+
+/** 用系统默认应用打开非文本/非媒体附件（PDF/音频/压缩包等），无可用应用时自动回退系统分享面板。 */
+private fun openAttachmentWithSystemApp(
+    scope: CoroutineScope,
+    context: Context,
+    attachment: Attachment
+) {
+    scope.launch {
+        val opened = runCatching {
+            val intent = withContext(Dispatchers.IO) {
+                val target = resolveAllowedAttachmentFile(context, attachment.path)
+                    ?: throw SecurityException("拒绝打开受限目录之外的文件：${attachment.path}")
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    target
+                )
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, attachment.mime.ifBlank { "*/*" })
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(intent)
+        }
+        if (opened.isFailure) {
+            val err = opened.exceptionOrNull()
+            if (err is kotlinx.coroutines.CancellationException) throw err
+            shareAttachmentFile(scope, context, attachment)
+        }
+    }
+}
+
+private const val MAX_THUMB_DIMENSION = 960
+
+private fun downscaleBitmapIfNeeded(bitmap: Bitmap?, maxDim: Int): Bitmap? {
+    if (bitmap == null) return null
+    val longest = maxOf(bitmap.width, bitmap.height)
+    if (longest <= maxDim || longest <= 0) return bitmap
+    val scale = maxDim.toFloat() / longest.toFloat()
+    val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+    val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+    val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
+    if (scaled !== bitmap) bitmap.recycle()
+    return scaled
 }
 
 @Composable
@@ -246,13 +340,10 @@ fun PendingAttachmentThumb(attachment: Attachment, onRemove: () -> Unit, size: D
 @Composable
 fun MessageAttachments(attachments: List<Attachment>) {
     if (attachments.isEmpty()) return
-    val images = attachments.filter { it.kind == Attachment.KIND_IMAGE }
-    val videos = attachments.filter {
-        it.mime.startsWith("video/") || it.kind == Attachment.KIND_VIDEO || it.kind == "video"
-    }
-    val others = attachments.filter {
-        it.kind != Attachment.KIND_IMAGE && !videos.contains(it)
-    }
+    val partitioned = partitionAttachmentsForDisplay(attachments)
+    val images = partitioned.images
+    val videos = partitioned.videos
+    val others = partitioned.others
     var preview by remember { mutableStateOf<Attachment?>(null) }
     var videoPreview by remember { mutableStateOf<Attachment?>(null) }
     var textPreview by remember { mutableStateOf<Attachment?>(null) }
@@ -362,13 +453,17 @@ fun MessageAttachments(attachments: List<Attachment>) {
             val fileType = file.name.substringAfterLast('.', "").takeIf { it.isNotBlank() }
                 ?.uppercase()
                 ?: file.mime.substringAfterLast('/').substringBefore(';').uppercase()
+            val otherClickContext = LocalContext.current
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (file.kind == Attachment.KIND_TEXT) Modifier.clickable { textPreview = file }
-                        else Modifier
-                    ),
+                    .clickable {
+                        if (file.kind == Attachment.KIND_TEXT) {
+                            textPreview = file
+                        } else {
+                            openAttachmentWithSystemApp(openVideoScope, otherClickContext, file)
+                        }
+                    },
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(Radius.md),
                 border = BorderStroke(
@@ -448,53 +543,87 @@ fun MessageAttachments(attachments: List<Attachment>) {
                     .background(Color.Black.copy(alpha = 0.94f)),
                 contentAlignment = Alignment.Center
             ) {
+                val allowedVideoFile = remember(video.path) {
+                    resolveAllowedAttachmentFile(context, video.path)
+                }
                 var mediaController by remember(video.path) { mutableStateOf<MediaController?>(null) }
-                AndroidView(
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            val controller = MediaController(ctx)
-                            controller.setAnchorView(this)
-                            mediaController = controller
-                            setMediaController(controller)
-                            setVideoURI(Uri.fromFile(File(video.path)))
-                            setOnPreparedListener { mp ->
-                                mp.isLooping = true
-                                start()
+                if (allowedVideoFile != null && allowedVideoFile.isFile) {
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                val controller = MediaController(ctx)
+                                controller.setAnchorView(this)
+                                mediaController = controller
+                                setMediaController(controller)
+                                setVideoURI(Uri.fromFile(allowedVideoFile))
+                                setOnPreparedListener { mp ->
+                                    mp.isLooping = true
+                                    start()
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    runCatching { controller.hide() }
+                                    openVideoWithSystemPlayer(openVideoScope, context, video)
+                                    videoPreview = null
+                                    true
+                                }
                             }
-                            setOnErrorListener { _, _, _ ->
-                                runCatching { controller.hide() }
-                                openVideoWithSystemPlayer(openVideoScope, context, video)
-                                videoPreview = null
-                                true
-                            }
-                        }
-                    },
-                    onRelease = { view ->
-                        runCatching { mediaController?.hide() }
-                        runCatching { view.setMediaController(null) }
-                        runCatching { view.stopPlayback() }
-                        mediaController = null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 56.dp)
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.6f),
+                        },
+                        onRelease = { view ->
+                            runCatching { mediaController?.hide() }
+                            runCatching { view.setMediaController(null) }
+                            runCatching { view.stopPlayback() }
+                            mediaController = null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 56.dp)
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.attachment_preview_read_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White
+                    )
+                }
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(Spacing.md)
-                        .size(36.dp)
-                        .clickable { videoPreview = null }
+                        .padding(Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    if (allowedVideoFile != null && allowedVideoFile.isFile) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clickable { shareAttachmentFile(openVideoScope, context, video) }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = stringResource(R.string.attachment_preview_share),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clickable { videoPreview = null }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.attachment_preview_close),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -507,6 +636,30 @@ fun MessageAttachments(attachments: List<Attachment>) {
             onDismiss = { textPreview = null }
         )
     }
+}
+
+internal data class PartitionedAttachments(
+    val images: List<Attachment>,
+    val videos: List<Attachment>,
+    val others: List<Attachment>
+)
+
+/** 将附件按视频 / 图片 / 其余严格互斥分组，防止同一附件在多个区域重复渲染。 */
+internal fun partitionAttachmentsForDisplay(attachments: List<Attachment>): PartitionedAttachments {
+    val videos = mutableListOf<Attachment>()
+    val images = mutableListOf<Attachment>()
+    val others = mutableListOf<Attachment>()
+    for (att in attachments) {
+        when {
+            att.mime.startsWith("video/") || att.kind == Attachment.KIND_VIDEO || att.kind == "video" ->
+                videos.add(att)
+            att.kind == Attachment.KIND_IMAGE || att.mime.startsWith("image/") ->
+                images.add(att)
+            else ->
+                others.add(att)
+        }
+    }
+    return PartitionedAttachments(images = images, videos = videos, others = others)
 }
 
 internal const val MAX_TEXT_PREVIEW_CHARS = 200_000

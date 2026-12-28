@@ -117,6 +117,7 @@
     <string name="chat_expand_message">展开全文</string>
     <string name="chat_collapse_message">收起</string>
     <string name="attachment_preview_close">关闭</string>
+    <string name="attachment_preview_share">分享</string>
     <string name="attachment_preview_truncated">内容较长，仅预览前 %1$d 字符</string>
     <string name="attachment_preview_read_error">无法读取附件内容</string>
     <string name="ext_label_value">%1$s：%2$s</string>

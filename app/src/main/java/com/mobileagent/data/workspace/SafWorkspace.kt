@@ -268,6 +268,23 @@ class SafWorkspace(
             ?: error("无法打开文件: $relativePath")
     }
 
+    override fun copyTo(relativePath: String, target: java.io.File, maxBytes: Long): Result<Long> = runCatching {
+        val segments = splitSafePath(relativePath).getOrThrow()
+        if (segments.isEmpty()) error("不能读取工作区根目录")
+        val file = resolve(segments) ?: error("文件不存在: $relativePath")
+        if (file.isDirectory) error("不是文件: $relativePath")
+
+        val effectiveMax = maxBytes.coerceIn(1L, WorkspaceReadLimit.MAX_STREAM_COPY_BYTES)
+        val fileSize = file.length()
+        if (fileSize > 0L) {
+            checkReadSize(relativePath, fileSize, effectiveMax)?.let { error(it) }
+            checkTargetFreeSpace(target, fileSize)
+        }
+        context.contentResolver.openInputStream(file.uri)?.use { input ->
+            copyStreamCapped(input, target, relativePath, effectiveMax)
+        } ?: error("无法打开文件: $relativePath")
+    }
+
     override fun write(relativePath: String, content: String): Result<Unit> = runCatching {
         val segments = splitSafePath(relativePath).getOrThrow()
         if (segments.isEmpty()) error("路径不能为空")

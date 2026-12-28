@@ -1053,7 +1053,7 @@
     <string name="ws_delete_message">“%1$s” will be removed from the list.</string>
     <string name="ws_delete_files_option">Also delete the folder and all its files</string>
     <string name="ws_default_name">Workspace %1$d</string>
-    <string name="ws_manage_hint">Tap a workspace to make it current. Use + to add a local or external folder. Local workspaces live in private app storage; the built-in folder cannot be renamed or deleted.</string>
+    <string name="ws_manage_hint">Tap a workspace to browse files; use the radio button to set it as the active workspace (running tasks stay on their own workspace). Use + to add a local or external folder. Local workspaces live in private app storage; the built-in folder cannot be renamed or deleted.</string>
     <string name="ws_msg_created">Created and switched to “%1$s”</string>
     <string name="ws_msg_renamed">Renamed to “%1$s”</string>
     <string name="ws_msg_removed">Workspace removed from the list</string>

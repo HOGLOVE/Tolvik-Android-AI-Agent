@@ -965,6 +965,7 @@ class SubAgentRunner(
         // 父会话的助手归属（P1）：子代理与父会话共用同一 personaId，记忆/定时任务写入不因
         // 途中切助手而串池。非 run 上下文（单测直调）为 null → AgentRunner 侧回退全局值。
         val parentPersonaId = currentRunPersonaId()
+        val parentWorkspace = currentRunWorkspace()
         // 保留仍在运行的 + 最近若干条已结束的（用户可能还要看上一个子代理的结论），更老的丢弃
         _runs.update { current ->
             current.filter { it.state == SubAgentState.RUNNING } +
@@ -1042,7 +1043,9 @@ class SubAgentRunner(
                 outputLanguageInstruction = outputLanguageInstruction(),
                 runLimits = effectiveLimits,
                 // 与父会话同一助手（P1）：子代理 run 内的 RunScope.personaId 不取自全局。
-                personaId = parentPersonaId
+                personaId = parentPersonaId,
+                // 与父会话同一工作区：子代理沿用父 run 冻结的工作区，不因途中切全局工作区而串目录。
+                workspace = parentWorkspace
             ).collect { event -> progress.onEvent(event, onUsage, teamId) }
 
             progress.errorMessage?.let { message ->

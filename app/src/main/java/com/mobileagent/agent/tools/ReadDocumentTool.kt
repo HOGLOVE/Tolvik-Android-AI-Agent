@@ -1,11 +1,14 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.ToolOutputClipMode
 import com.mobileagent.agent.ToolOutputPolicy
 import com.mobileagent.agent.ToolTrust
 import com.mobileagent.agent.stringArg
 import com.mobileagent.data.workspace.WorkspaceProvider
+import com.mobileagent.data.workspace.WorkspaceReadLimit
 import com.mobileagent.model.ToolResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -79,7 +82,7 @@ class ReadDocumentTool(private val provider: WorkspaceProvider) : AgentTool {
             return@withContext ToolResult.error("不支持的文档格式 .$ext（目前支持 .docx / .xlsx）")
         }
 
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         workspace.localPath(rawPath)?.let { lp ->
             val f = java.io.File(lp)
             if (f.isFile && f.length() > MAX_DOC_BYTES) {
@@ -106,7 +109,7 @@ class ReadDocumentTool(private val provider: WorkspaceProvider) : AgentTool {
     private companion object {
         const val DEFAULT_LIMIT = 100
         const val MAX_LIMIT = 300
-        const val MAX_DOC_BYTES = 20L * 1024 * 1024
+        const val MAX_DOC_BYTES = WorkspaceReadLimit.MAX_BINARY_BYTES
     }
 }
 

@@ -298,14 +298,17 @@ internal object RunFold {
 /** 毫秒 → 人读时长（纯函数）。 */
 internal object StepTime {
 
-    fun human(ms: Long): String = when {
-        ms < 1000L -> "${ms}ms"
-        ms < 60_000L -> String.format("%.1fs", ms / 1000.0)
-        else -> {
-            val totalSec = ms / 1000L
-            val min = totalSec / 60
-            val sec = totalSec % 60
-            if (sec == 0L) "${min}m" else "${min}m${sec}s"
+    fun human(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        return when {
+            safe < 1000L -> "${safe}ms"
+            safe < 60_000L -> String.format(java.util.Locale.ROOT, "%.1fs", safe / 1000.0)
+            else -> {
+                val totalSec = safe / 1000L
+                val min = totalSec / 60
+                val sec = totalSec % 60
+                if (sec == 0L) "${min}m" else "${min}m${sec}s"
+            }
         }
     }
 }

@@ -117,6 +117,7 @@
     <string name="chat_expand_message">Expand</string>
     <string name="chat_collapse_message">Collapse</string>
     <string name="attachment_preview_close">Close</string>
+    <string name="attachment_preview_share">Share</string>
     <string name="attachment_preview_truncated">Large file; previewing first %1$d chars</string>
     <string name="attachment_preview_read_error">Unable to read attachment content</string>
     <string name="ext_label_value">%1$s: %2$s</string>

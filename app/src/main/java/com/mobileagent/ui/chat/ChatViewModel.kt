@@ -129,7 +129,9 @@ data class ChatUiState(
      * 当前会话的运行配置覆盖（1.23.42）：模型 / 思考档 / 执行节奏。
      * 空 = 全部继承全局。切换会话时从 sessions 行重算，不写全局设置。
      */
-    val sessionOverride: SessionOverride = SessionOverride.NONE
+    val sessionOverride: SessionOverride = SessionOverride.NONE,
+    /** 当前会话正在执行任务时锁定的工作区名称；非运行中为 null（顶栏跟随全局激活工作区）。 */
+    val lockedWorkspaceName: String? = null
 ) {
     /**
      * 本会话实际生效的设置（全局 + 覆盖）。
@@ -188,7 +190,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 重算「当前会话是否在跑」：UI 的 running 是**会话级**语义，不是全局。 */
     private fun syncRunning() {
-        _state.update { it.copy(running = runs.isRunning(it.sessionId)) }
+        _state.update {
+            val isRunning = runs.isRunning(it.sessionId)
+            it.copy(
+                running = isRunning,
+                lockedWorkspaceName = if (isRunning) it.sessionId?.let(runWorkspaceNames::get) else null
+            )
+        }
     }
 
     /**
@@ -235,6 +243,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val lastEventAtMs = ConcurrentHashMap<Long, Long>()
     /** 运行任务的助手归属快照：助手被级联删除时，用它取消该助手名下的后台任务。 */
     private val runPersonaIds = ConcurrentHashMap<Long, Long>()
+    private val runWorkspaceNames = ConcurrentHashMap<Long, String>()
     /** 最近观察到的会话归属，切换助手后仍保留，供后台排队任务派发时识别归属。 */
     private val knownSessionPersonaIds = ConcurrentHashMap<Long, Long>()
     private var messagesJob: Job? = null
@@ -517,6 +526,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 sessionOverride = SessionOverride.NONE,
                 // 会话级状态跟着清：running 是「当前会话在跑」的意思，没有会话就没有运行中
                 running = false,
+                lockedWorkspaceName = null,
                 pendingConfirmation = null,
                 currentRound = 0,
                 maxRounds = 0,
@@ -593,6 +603,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // 三件会话级状态按新会话重算：是否在跑、待确认浮层、当前轮次。
                 // 不重算的话，切到别的会话会看到上一个会话的「停止键」或别人的确认浮层。
                 running = runs.isRunning(id),
+                lockedWorkspaceName = runWorkspaceNames[id],
                 pendingConfirmation = runs.pendingFor(id),
                 currentRound = 0,
                 maxRounds = 0,
@@ -756,6 +767,22 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         locator.workspaceProvider.activate(uri)
     }
 
+    /** 从设置快照即时解析工作区显示名（纯内存计算，避免主线程触发 SAF 跨进程查询）。 */
+    private fun resolveWorkspaceName(settings: AppSettings): String {
+        val fallback = str(R.string.workspace_picker_internal)
+        return when {
+            settings.activeWorkspaceUri.isNotBlank() -> settings.workspaces
+                .firstOrNull { it.uri == settings.activeWorkspaceUri }
+                ?.name
+                ?: fallback
+            settings.activeLocalWorkspaceId.isNotBlank() -> settings.localWorkspaces
+                .firstOrNull { it.id == settings.activeLocalWorkspaceId }
+                ?.name
+                ?: fallback
+            else -> fallback
+        }
+    }
+
     fun addAttachments(uris: List<Uri>) = attachmentManager.addAttachments(uris)
 
     fun removePendingAttachment(index: Int) = attachmentManager.removePendingAttachment(index)
@@ -852,8 +879,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         runs.clearPending(sessionId)?.respond?.invoke(ToolDecision.DENY)
         runs.cancel(sessionId)
         runPersonaIds.remove(sessionId)
+        runWorkspaceNames.remove(sessionId)
         _state.update { st ->
-            st.copy(queuedMessages = st.queuedMessages.filterNot { it.sessionId == sessionId })
+            st.copy(
+                queuedMessages = st.queuedMessages.filterNot { it.sessionId == sessionId },
+                lockedWorkspaceName = if (st.sessionId == sessionId) null else st.lockedWorkspaceName
+            )
         }
         syncRunning()
     }
@@ -1078,6 +1109,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             knownPersonaIds = knownSessionPersonaIds,
             currentOverride = _state.value.sessionOverride
         )
+        val workspaceAtEnqueue = locator.workspaceProvider.current()
+        val workspaceNameAtEnqueue = resolveWorkspaceName(_state.value.settings)
         _state.update { st ->
             st.copy(
                 queuedMessages = ChatQueue.append(
@@ -1088,7 +1121,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         attachments = attachments,
                         quoted = quoted,
                         override = config.override,
-                        personaId = config.personaId
+                        personaId = config.personaId,
+                        workspace = workspaceAtEnqueue,
+                        workspaceName = workspaceNameAtEnqueue
                     )
                 ),
                 input = "",
@@ -1162,7 +1197,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val next = _state.value.queuedMessages
             .firstOrNull { !runs.isRunning(it.sessionId) }
             ?: return
-        dispatchOf(next)
+        viewModelScope.launch {
+            runCatching {
+                dispatchOf(next)
+            }.onFailure {
+                if (it is CancellationException) throw it
+                AppLog.error("chat", "跨会话排队续发失败：${it.message ?: it::class.simpleName}", it)
+            }
+        }
     }
 
     /**
@@ -1204,7 +1246,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 item.attachments,
                 item.quoted,
                 override = item.override,
-                personaId = item.personaId
+                personaId = item.personaId,
+                workspace = item.workspace,
+                workspaceName = item.workspaceName
             ),
             fromInput = false,
             queueItem = item
@@ -1270,6 +1314,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 st.copy(queuedMessages = ChatQueue.dropItem(st.queuedMessages, queueItem))
             }
         }
+        val workspaceAtStart = payload.workspace ?: locator.workspaceProvider.current()
+        val workspaceNameAtStart = payload.workspaceName ?: resolveWorkspaceName(baseSettings)
         try {
             // 看门狗起点：刚占位、首个事件还没到时要按「活跃」算，不能一上来就被判僵死
             lastEventAtMs[targetSession] = monotonicNowMs()
@@ -1277,6 +1323,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 ?: knownSessionPersonaIds[targetSession]
                 ?: _state.value.sessions.firstOrNull { it.id == targetSession }?.personaId
                 ?: baseSettings.activePersonaId
+            runWorkspaceNames[targetSession] = workspaceNameAtStart
             _state.update { st ->
                 val mine = st.sessionId == targetSession
                 st.copy(
@@ -1286,6 +1333,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     currentRound = if (mine) 1 else st.currentRound,
                     pendingAttachments = if (fromInput && mine) emptyList() else st.pendingAttachments,
                     running = runs.isRunning(st.sessionId),
+                    lockedWorkspaceName = if (mine) workspaceNameAtStart else st.lockedWorkspaceName,
                     // 新请求开始时清除上一轮完成的原生工具状态卡。
                     nativeToolProgress = if (mine) null else st.nativeToolProgress
                 )
@@ -1301,7 +1349,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     // 全局原样快照（P2②）：必须是这里捕获的 baseSettings，不是 _state.value.settings。
                     // 前者是「本条消息入队/发送时刻」的冻结值，本轮 run 内不再变；后者在运行中
                     // 用户改设置时会变，传它等于槽基准没冻结（图像/翻译/OCR 会半路换供应商）。
-                    globalSettings = baseSettings
+                    globalSettings = baseSettings,
+                    workspace = workspaceAtStart
                 )
             }
             runs.attach(targetSession, job)
@@ -1309,6 +1358,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         } catch (t: Throwable) {
             lastEventAtMs.remove(targetSession)
             runPersonaIds.remove(targetSession)
+            runWorkspaceNames.remove(targetSession)
             runs.release(targetSession)
             syncRunning()
             throw t
@@ -1358,7 +1408,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         quoted = payload.quoted,
                         // payload 已带发送时刻的快照，这里原样传下去，别二次采集
                         override = payload.override,
-                        personaId = payload.personaId
+                        personaId = payload.personaId,
+                        workspace = payload.workspace ?: locator.workspaceProvider.current(),
+                        workspaceName = payload.workspaceName ?: resolveWorkspaceName(st.settings)
                     )
                 ),
                 input = if (mine) "" else st.input,
@@ -1429,8 +1481,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // A 口径：停止只停当前这一条，本会话的队列继续执行。必须让用户看见，否则像「停不掉」。
         val queueContinues = ChatQueue.visible(_state.value.queuedMessages, sessionId).isNotEmpty()
         _state.update {
+            val stillRunning = runs.isRunning(it.sessionId)
             it.copy(
-                running = runs.isRunning(it.sessionId),
+                running = stillRunning,
+                lockedWorkspaceName = if (stillRunning) it.sessionId?.let(runWorkspaceNames::get) else null,
                 pendingConfirmation = null,
                 runningTool = null,
                 nativeToolProgress = null,
@@ -1622,7 +1676,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
          * persona 合并 / run 覆盖。只给角色工具当供应商槽基准，**不要**换成 settings
          * （那会把会话覆盖的模型带进槽判定），也不要在此回读 `_state.value.settings`。
          */
-        globalSettings: AppSettings
+        globalSettings: AppSettings,
+        /** 本轮启动瞬间冻结的工作区快照：传进 RunScope 与附件镜像，避免途中切换全局工作区导致串目录。 */
+        workspace: com.mobileagent.data.workspace.Workspace
     ) {
         // 初始化和模型事件流必须共用一个 try/finally：初始化里的挂起调用也能被停止，
         // 若落在 finally 外，取消会遗留 RunController 占位，导致同会话后续消息永久入队。
@@ -1645,7 +1701,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             // 记忆召回与相关技能匹配继续使用原始用户输入，避免转文档后丢失原文关键词；
             // 附件列表用 effectiveAttachments，确保新生成的文本文档同步镜像到工作区 .attachments/。
-            val context = prepareRunContext(sessionId, text, effectiveAttachments, settings, activePersona)
+            val context = prepareRunContext(sessionId, text, effectiveAttachments, settings, activePersona, workspace)
             // carryOver 是一次性快照：取走即清空，避免下一轮重复注入同一段上下文
             val snapshot = if (carryOverSessionId == null || carryOverSessionId == sessionId) {
                 carryOver.also {
@@ -1673,7 +1729,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // timeoutMs == null 的长工具执行时一条事件都不发，看门狗 120s 后会误判
                 // 「僵死」并取消整条 run（连带子代理成员一起 CANCELED）。
                 // 心跳只刷新存活时间戳，不产生事件、不动任何界面状态。
-                onToolHeartbeat = { lastEventAtMs[sessionId] = monotonicNowMs() }
+                onToolHeartbeat = { lastEventAtMs[sessionId] = monotonicNowMs() },
+                workspace = workspace
             ).collect { event ->
                 // 自动命名继续基于原始用户输入，避免首轮会话标题退化成通用转文档提示
                 handleRunEvent(event, sessionId, typedText, settings, activePersona, context)
@@ -1731,7 +1788,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         text: String,
         attachments: List<Attachment>,
         settings: AppSettings,
-        activePersona: PersonaEntity?
+        activePersona: PersonaEntity?,
+        workspace: com.mobileagent.data.workspace.Workspace
     ): RunContext {
         // 会话列表由 Room Flow 异步驱动，刚创建/切入的新会话可能尚未出现在 UI sessions 快照里。
         // 自动命名资格以数据库里的标题状态机为准（不再比标题字符串），否则首轮任务可能在 Finished 时被永久漏掉。
@@ -1762,7 +1820,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             null
         }
         // 文本附件在工作区里留一份副本，供模型在注入被截断后用 read_file 读全原文
-        attachmentManager.mirrorTextAttachmentsToWorkspace(attachments)
+        attachmentManager.mirrorTextAttachmentsToWorkspace(attachments, workspace)
         val skills = locator.extensionRepository.enabledSkills()
         // 技能目录进系统提示首段：必须跨轮逐字一致，否则前缀缓存逐轮失效。
         val skillCatalog = com.mobileagent.agent.SkillCatalog.render(skills)
@@ -1916,6 +1974,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         runs.release(sessionId)
         runs.clearPending(sessionId)?.respond?.invoke(ToolDecision.DENY)
         runPersonaIds.remove(sessionId)
+        runWorkspaceNames.remove(sessionId)
         lastEventAtMs.remove(sessionId)
         // 本轮结束：草稿与缓冲一起清掉（同 Round 分支的理由），表项一并移除，
         // 免得长时间不用的会话在表里留下空 StringBuilder 与旧时间戳（取消收尾同样走这里）。
@@ -1923,6 +1982,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         updateFor(sessionId) {
             it.copy(
                 running = false,
+                lockedWorkspaceName = null,
                 currentRound = 0,
                 runningTool = null,
                 // 成功/失败终态留在最后一条助手消息上，便于用户看完进度；

@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.mobileagent.agent.ATTACHMENT_WORKSPACE_DIR
+import com.mobileagent.data.workspace.Workspace
 import com.mobileagent.data.workspace.WorkspaceProvider
 import com.mobileagent.model.Attachment
 import com.mobileagent.util.AppLog
@@ -96,14 +97,10 @@ internal class ChatAttachmentManager(
     /** 把选中的文件复制到应用私有目录，按 MIME/扩展名判定类型。 */
     private fun copyAttachment(app: Application, uri: Uri): Result<Attachment> = runCatching {
         val resolver = app.contentResolver
-        val mime = resolver.getType(uri).orEmpty()
+        val rawMime = resolver.getType(uri).orEmpty()
         val rawName = queryName(resolver, uri) ?: "attachment"
         val name = sanitizeAttachmentFileName(rawName)
-        val kind = when {
-            mime.startsWith("image/") -> Attachment.KIND_IMAGE
-            mime.startsWith("text/") || isTextName(name) -> Attachment.KIND_TEXT
-            else -> Attachment.KIND_OTHER
-        }
+        val (mime, kind) = classifyUserAttachment(rawMime, name)
         val dir = File(app.filesDir, "attachments").apply { mkdirs() }
         val target = File(dir, "${UUID.randomUUID()}_$name")
         val input = resolver.openInputStream(uri)
@@ -141,13 +138,7 @@ internal class ChatAttachmentManager(
         uri.lastPathSegment
     }.getOrElse { uri.lastPathSegment }
 
-    private fun isTextName(name: String): Boolean {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return ext in setOf(
-            "txt", "md", "markdown", "json", "csv", "log", "xml", "yml", "yaml",
-            "kt", "kts", "java", "js", "ts", "py", "c", "cpp", "h", "rs", "go", "sh", "html", "css"
-        )
-    }
+    // 分类逻辑已抽为顶层纯函数 classifyUserAttachment，便于单测复用。
 
     /**
      * 把文本附件再复制一份到当前工作区 `.attachments/` 下。
@@ -159,11 +150,14 @@ internal class ChatAttachmentManager(
      *
      * 失败只记日志：这条链路是给模型的补充手段，不能拖垮发送本身。
      */
-    suspend fun mirrorTextAttachmentsToWorkspace(attachments: List<Attachment>) {
+    suspend fun mirrorTextAttachmentsToWorkspace(
+        attachments: List<Attachment>,
+        workspaceOverride: Workspace? = null
+    ) {
         val texts = attachments.filter { it.kind == Attachment.KIND_TEXT }
         if (texts.isEmpty()) return
         withContext(Dispatchers.IO) {
-            val workspace = runCatching { workspaceProvider.current.value }.getOrNull()
+            val workspace = workspaceOverride ?: runCatching { workspaceProvider.current.value }.getOrNull()
                 ?: return@withContext
             texts.forEach { attachment ->
                 val source = File(attachment.path)
@@ -197,4 +191,49 @@ internal fun sanitizeAttachmentFileName(raw: String): String {
         .replace(Regex("[\u0000-\u001f]"), "")
         .trim()
     return base.ifBlank { "attachment" }.take(120)
+}
+
+private val TEXT_ATTACHMENT_EXTS = setOf(
+    "txt", "md", "markdown", "json", "csv", "log", "xml", "yml", "yaml",
+    "kt", "kts", "java", "js", "ts", "py", "c", "cpp", "h", "rs", "go", "sh", "html", "css"
+)
+
+private val VIDEO_EXT_MIME = mapOf(
+    "mp4" to "video/mp4",
+    "m4v" to "video/mp4",
+    "webm" to "video/webm",
+    "mov" to "video/quicktime",
+    "mkv" to "video/x-matroska",
+    "avi" to "video/x-msvideo",
+    "3gp" to "video/3gpp"
+)
+
+private val IMAGE_EXT_MIME = mapOf(
+    "png" to "image/png",
+    "jpg" to "image/jpeg",
+    "jpeg" to "image/jpeg",
+    "gif" to "image/gif",
+    "webp" to "image/webp",
+    "bmp" to "image/bmp"
+)
+
+/**
+ * 结合 ContentResolver MIME 与扩展名归类用户选取的附件：
+ * 解决部分文件管理器选 MP4/图片时返回空或 application/octet-stream 导致无法走视频播放器的问题。
+ */
+internal fun classifyUserAttachment(rawMime: String, fileName: String): Pair<String, String> {
+    val trimmedMime = rawMime.trim().lowercase(java.util.Locale.ROOT)
+    val ext = fileName.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+    val effectiveMime = if (trimmedMime.isBlank() || trimmedMime == "application/octet-stream") {
+        VIDEO_EXT_MIME[ext] ?: IMAGE_EXT_MIME[ext] ?: trimmedMime
+    } else {
+        trimmedMime
+    }
+    val kind = when {
+        effectiveMime.startsWith("video/") || ext in VIDEO_EXT_MIME -> Attachment.KIND_VIDEO
+        effectiveMime.startsWith("image/") || ext in IMAGE_EXT_MIME -> Attachment.KIND_IMAGE
+        effectiveMime.startsWith("text/") || ext in TEXT_ATTACHMENT_EXTS -> Attachment.KIND_TEXT
+        else -> Attachment.KIND_OTHER
+    }
+    return effectiveMime to kind
 }

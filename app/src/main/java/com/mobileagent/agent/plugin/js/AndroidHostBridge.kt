@@ -1,5 +1,7 @@
 package com.mobileagent.agent.plugin.js
 
+import com.mobileagent.agent.currentForRunSync
+
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import android.content.Context
@@ -170,7 +172,7 @@ class AndroidHostBridge(
     }
 
     override fun workspaceList(path: String): String =
-        workspaceProvider.current().list(path).fold(
+        workspaceProvider.currentForRunSync().list(path).fold(
             onSuccess = { entries ->
                 entries.joinToString("\n") { (if (it.isDirectory) "[D] " else "[F] ") + it.path }
             },
@@ -178,7 +180,7 @@ class AndroidHostBridge(
         )
 
     override fun workspaceRead(path: String): String =
-        workspaceProvider.current().read(path).fold(
+        workspaceProvider.currentForRunSync().read(path).fold(
             // 二次完善 Batch 9：截断必须显式（与 http 桥的「…(已截断)」同一约定），
             // 不得让插件把截断文件误当完整内容。
             onSuccess = {
@@ -189,7 +191,7 @@ class AndroidHostBridge(
         )
 
     override fun workspaceWrite(path: String, content: String): String =
-        workspaceProvider.current().write(path, content).fold(
+        workspaceProvider.currentForRunSync().write(path, content).fold(
             onSuccess = { "ok" },
             onFailure = { "错误: ${it.message}" }
         )

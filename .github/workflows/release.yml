@@ -233,7 +233,7 @@ jobs:
               'sha256': os.environ['APK_SHA256'],
               'releaseNotes': '',
               'downloadUrls': [
-                  'https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v' + version + '/' + apk
+                  'https://github.com/HOGLOVE/tolvik/releases/download/v' + version + '/' + apk
               ],
               'forceUpdate': False,
           }

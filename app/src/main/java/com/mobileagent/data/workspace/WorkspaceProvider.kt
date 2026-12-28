@@ -198,8 +198,10 @@ class WorkspaceProvider(
                     }
                     settingsStore.setLocalWorkspaces(updated)
                     _localWorkspaces.value = updated
-                    if (_activeLocalId.value == id) {
-                        buildLocal(updated[index])?.let { _current.value = it }
+                    activationMutex.withLock {
+                        if (_activeUri.value.isBlank() && _activeLocalId.value == id) {
+                            buildLocal(updated[index])?.let { _current.value = it }
+                        }
                     }
                     normalized
                 }
@@ -222,7 +224,11 @@ class WorkspaceProvider(
                     val updated = existing.filterNot { it.id == id }
                     settingsStore.setLocalWorkspaces(updated)
                     _localWorkspaces.value = updated
-                    if (_activeLocalId.value == id) activateBuiltin()
+                    activationMutex.withLock {
+                        if (_activeUri.value.isBlank() && _activeLocalId.value == id) {
+                            activateBuiltinLocked()
+                        }
+                    }
                     if (deleteFiles) {
                         deleteLocalDirUnder(localRoot, entry.dirName).getOrThrow()
                     }
@@ -272,18 +278,18 @@ class WorkspaceProvider(
         }
     }
 
-    internal suspend fun activateNow(uriString: String) {
+    internal suspend fun activateNow(uriString: String): Workspace {
         initReady.await()
-        activationMutex.withLock {
+        return activationMutex.withLock {
             activateExternalLocked(uriString)
         }
     }
 
-    private suspend fun activateExternalLocked(uriString: String) {
+    private suspend fun activateExternalLocked(uriString: String): Workspace {
         val workspace = buildExternal(uriString)
         if (workspace == null) {
             activateBuiltinLocked()
-            return
+            return internalWorkspace
         }
 
         _current.value = workspace
@@ -291,24 +297,26 @@ class WorkspaceProvider(
         _activeLocalId.value = ""
         settingsStore.setActiveWorkspace(uriString)
         settingsStore.setActiveLocalWorkspaceId("")
+        return workspace
     }
 
-    internal suspend fun activateLocalNow(id: String) {
+    internal suspend fun activateLocalNow(id: String): Workspace {
         initReady.await()
-        activationMutex.withLock {
+        return activationMutex.withLock {
             if (id.isBlank()) {
                 activateBuiltinLocked()
-                return@withLock
+                return@withLock internalWorkspace
             }
 
             val entry = _localWorkspaces.value.firstOrNull { it.id == id }
             val workspace = entry?.let { buildLocal(it) }
             if (entry == null || workspace == null) {
                 activateBuiltinLocked()
-                return@withLock
+                return@withLock internalWorkspace
             }
 
             applyLocalActivationLocked(entry, workspace)
+            workspace
         }
     }
 

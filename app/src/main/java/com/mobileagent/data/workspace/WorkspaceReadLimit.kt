@@ -13,6 +13,12 @@ object WorkspaceReadLimit {
     /** 二进制读取上限（16MB）：图片预览等场景原样返回。 */
     const val MAX_BINARY_BYTES: Long = 16L * 1024 * 1024
 
+    /** 流式拷贝上限（256MB）：用于大视频/文件分享与会话附件导出，磁盘流式复制不占堆内存。 */
+    const val MAX_STREAM_COPY_BYTES: Long = 256L * 1024 * 1024
+
+    /** 流式拷贝时在目标分区保留的最小安全余量（32MB），防止大文件写满存储。 */
+    internal const val MIN_FREE_SPACE_BUFFER_BYTES: Long = 32L * 1024 * 1024
+
     /** 超限时的统一提示（不含具体数值，便于本地化前的占位）。 */
     fun tooLargeError(path: String, limit: Long): String =
         "文件过大，已拒绝读取：$path（上限 ${limit / 1024 / 1024}MB）"
@@ -47,4 +53,54 @@ internal fun readUpTo(input: java.io.InputStream, limit: Long): ByteArray {
 internal fun readUpToText(file: File, limit: Long, path: String): String {
     checkReadSize(path, file.length(), limit)?.let { error(it) }
     return file.inputStream().use { readUpTo(it, limit).toString(Charsets.UTF_8) }
+}
+
+/** 校验目标分区是否有足够可用空间承载流式复制（保留安全余量，避免大视频写满存储）。 */
+internal fun checkTargetFreeSpace(target: File, expectedBytes: Long) {
+    if (expectedBytes <= 0L) return
+    val probeDir = target.parentFile?.apply { if (!exists()) mkdirs() } ?: target
+    val usable = runCatching { probeDir.usableSpace }.getOrDefault(0L)
+    if (usable > 0L && usable < expectedBytes + WorkspaceReadLimit.MIN_FREE_SPACE_BUFFER_BYTES) {
+        val needMb = (expectedBytes + 1024L * 1024L - 1L) / (1024L * 1024L)
+        val availMb = usable / (1024L * 1024L)
+        error("可用存储空间不足（需要约 ${needMb}MB，当前剩余 ${availMb}MB）")
+    }
+}
+
+/**
+ * 带字节上限的流式拷贝：64KB 缓冲直写磁盘，不把大文件载入堆内存；
+ * 一旦流实际长度超过 [limit] 或中途异常，立即删除不完整的 [target] 文件。
+ */
+internal fun copyStreamCapped(
+    input: java.io.InputStream,
+    target: File,
+    path: String,
+    limit: Long
+): Long {
+    val effectiveLimit = limit.coerceAtLeast(1L)
+    target.parentFile?.let { parent ->
+        if (!parent.exists() && !parent.mkdirs()) {
+            error("创建目标目录失败: ${parent.name}")
+        }
+    }
+    val chunk = ByteArray(64 * 1024)
+    var total = 0L
+    try {
+        target.outputStream().use { output ->
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                total += read
+                if (total > effectiveLimit) {
+                    error(WorkspaceReadLimit.tooLargeError(path, effectiveLimit))
+                }
+                output.write(chunk, 0, read)
+            }
+            output.flush()
+        }
+        return total
+    } catch (e: Throwable) {
+        runCatching { if (target.exists()) target.delete() }
+        throw e
+    }
 }

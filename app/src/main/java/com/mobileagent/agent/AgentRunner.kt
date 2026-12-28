@@ -230,7 +230,9 @@ class AgentRunner(
          * 这里按固定间隔回调一次，仅用于刷新存活时间戳，不产生事件。
          * 默认空实现＝不启用（子代理、定时任务、单测直调），旧行为不变。
          */
-        onToolHeartbeat: () -> Unit = {}
+        onToolHeartbeat: () -> Unit = {},
+        /** 本次 run 启动时冻结的工作区快照；null = 非会话/单测入口，工具回退全局工作区。 */
+        workspace: com.mobileagent.data.workspace.Workspace? = null
     ): Flow<AgentEvent> = flow {
         require(settings.isConfigured) { "尚未配置 API Key 或 Base URL" }
         // 不阻塞首轮请求：缓存缺失时后台拉取 /models，后续轮次/会话自动采用新能力。
@@ -264,7 +266,8 @@ class AgentRunner(
             // 记忆检索配置快照（1.23.79）：在 run 的挂起上下文里读一次，之后整轮不再读 prefs。
             // 这样跑到一半改 TopK / 配额 / 字符预算，不会改变本轮已启动 run 的检索口径。
             recallConfig = recallConfigProvider?.invoke(),
-            currentUserText = userText
+            currentUserText = userText,
+            workspace = workspace
         )
         // 上下文装配段（WP-2.1 阶段 B）：历史还原 + ContextAssembly + carryOver 判定统一抽到 prepareContext。
         val prepared = prepareContext(

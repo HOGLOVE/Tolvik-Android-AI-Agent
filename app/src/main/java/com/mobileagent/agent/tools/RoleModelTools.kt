@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.ToolTrust
 import com.mobileagent.agent.stringArg
@@ -201,7 +203,7 @@ class OcrImageTool(
         }
         val settings = ok.settings
         val dataUri = try {
-            val workspace = workspaceProvider.current()
+            val workspace = workspaceProvider.currentForRun()
             workspace.localPath(path)?.let { lp ->
                 val f = java.io.File(lp)
                 if (f.isFile && f.length() > MAX_IMAGE_BYTES) {

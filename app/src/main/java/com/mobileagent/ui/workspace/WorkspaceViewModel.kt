@@ -6,7 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mobileagent.R
 import com.mobileagent.ServiceLocator
+import com.mobileagent.data.workspace.LOCAL_WORKSPACE_BINDING_PREFIX
 import com.mobileagent.data.workspace.Workspace
+import com.mobileagent.data.workspace.WorkspaceBinding
+import com.mobileagent.data.workspace.parseWorkspaceBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +45,10 @@ data class WorkspaceUiState(
     val activeUri: String = "",
     /** 当前激活的本地工作区 id；空字符串 = 内置目录（仅在 activeUri 为空时生效）。 */
     val activeLocalId: String = "",
+    /** 文件浏览页当前正在查看的外部目录 uri（与全局 activeUri 独立，浏览不改全局激活工作区）。 */
+    val browsingUri: String = "",
+    /** 文件浏览页当前正在查看的本地工作区 id（空字符串 = 内置目录）。 */
+    val browsingLocalId: String = "",
     val message: String? = null
 ) {
     /** 编辑中且有未保存改动。 */
@@ -63,6 +70,8 @@ data class WorkspaceUiState(
             workspaces == other.workspaces &&
             activeUri == other.activeUri &&
             activeLocalId == other.activeLocalId &&
+            browsingUri == other.browsingUri &&
+            browsingLocalId == other.browsingLocalId &&
             message == other.message
     }
 
@@ -80,6 +89,8 @@ data class WorkspaceUiState(
         result = 31 * result + workspaces.hashCode()
         result = 31 * result + activeUri.hashCode()
         result = 31 * result + activeLocalId.hashCode()
+        result = 31 * result + browsingUri.hashCode()
+        result = 31 * result + browsingLocalId.hashCode()
         result = 31 * result + (message?.hashCode() ?: 0)
         return result
     }
@@ -97,9 +108,24 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(WorkspaceUiState())
     val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
 
+    /**
+     * 当前文件浏览页绑定的工作区；null 表示跟随全局激活工作区（例如从聊天页直接点「浏览文件」），
+     * 非 null 表示用户从工作区列表/页内切换器显式打开的特定工作区，浏览过程不修改全局激活工作区。
+     */
+    @Volatile
+    private var browsingBinding: String? = null
+
+    @Volatile
+    private var browsingWorkspace: Workspace = provider.current()
+
     init {
         viewModelScope.launch {
-            provider.current.collect { refresh(it) }
+            provider.current.collect { ws ->
+                if (browsingBinding == null) {
+                    browsingWorkspace = ws
+                    refresh(ws, provider.activeUri.value, provider.activeLocalId.value)
+                }
+            }
         }
         viewModelScope.launch {
             provider.entries.collect { rebuildWorkspaceList() }
@@ -133,8 +159,64 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var refreshJob: kotlinx.coroutines.Job? = null
+    private var openWorkspaceJob: kotlinx.coroutines.Job? = null
 
-    private fun refresh(workspace: Workspace) {
+    /**
+     * 切换文件浏览页正在查看的工作区（不修改全局激活工作区，不影响正在执行的任务）。
+     * [binding] 为 null 时跟随当前全局激活工作区。
+     */
+    fun openWorkspace(binding: String?) {
+        openWorkspaceJob?.cancel()
+        refreshJob?.cancel()
+        dirJob?.cancel()
+        fileJob?.cancel()
+        browsingBinding = binding
+        if (binding == null) {
+            val ws = provider.current()
+            browsingWorkspace = ws
+            refresh(ws, provider.activeUri.value, provider.activeLocalId.value)
+            return
+        }
+        // 切到指定工作区解析期间先清空旧目录/编辑态，避免短暂闪现或误操作上一个工作区的文件
+        _state.update {
+            it.copy(
+                currentDir = "",
+                entries = emptyList(),
+                editingPath = null,
+                previewPath = null,
+                previewBytes = null
+            )
+        }
+        openWorkspaceJob = viewModelScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                provider.workspaceForBinding(binding)
+            }
+            if (resolved == null) {
+                browsingBinding = null
+                val fallback = provider.current()
+                browsingWorkspace = fallback
+                refresh(fallback, provider.activeUri.value, provider.activeLocalId.value)
+                return@launch
+            }
+            val (uri, localId) = when (val parsed = parseWorkspaceBinding(binding)) {
+                WorkspaceBinding.Internal -> "" to ""
+                is WorkspaceBinding.Local -> "" to parsed.id
+                is WorkspaceBinding.External -> parsed.uri to ""
+            }
+            browsingWorkspace = resolved
+            refresh(resolved, uri, localId)
+        }
+    }
+
+    fun browseLocalWorkspace(id: String) {
+        openWorkspace(LOCAL_WORKSPACE_BINDING_PREFIX + id)
+    }
+
+    fun browseExternalWorkspace(uri: String) {
+        openWorkspace(uri)
+    }
+
+    private fun refresh(workspace: Workspace, uri: String, localId: String) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             // displayName / writable 对 SAF 是跨进程查询（DocumentFile.fromTreeUri / canWrite），
@@ -145,8 +227,10 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     locationName = name,
-                    isExternal = provider.activeUri.value.isNotBlank(),
+                    isExternal = uri.isNotBlank(),
                     writable = writable,
+                    browsingUri = uri,
+                    browsingLocalId = localId,
                     currentDir = "",
                     editingPath = null,
                     previewPath = null,
@@ -165,7 +249,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
         fileJob?.cancel()
         dirJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                locator.workspaceProvider.current().list(relativePath)
+                browsingWorkspace.list(relativePath)
             }
             result.fold(
                 onSuccess = { entries ->
@@ -201,7 +285,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
         fileJob?.cancel()
         fileJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                locator.workspaceProvider.current().read(relativePath)
+                browsingWorkspace.read(relativePath)
             }
             result.onSuccess { content ->
                 _state.update {
@@ -230,7 +314,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val result = withContext(Dispatchers.IO) {
-                val ws = locator.workspaceProvider.current()
+                val ws = browsingWorkspace
                 val localSize = ws.localPath(relativePath)?.let { java.io.File(it).takeIf { f -> f.isFile }?.length() } ?: -1L
                 if (localSize > MAX_PREVIEW_BYTES.toLong()) {
                     return@withContext Result.failure<ByteArray>(IllegalStateException("IMAGE_TOO_LARGE:$localSize"))
@@ -273,7 +357,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
     fun saveFile() {
         val path = _state.value.editingPath ?: return
         val content = _state.value.editingContent
-        val workspace = provider.current.value
+        val workspace = browsingWorkspace
         val seq = saveSeq.incrementAndGet()
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -296,8 +380,8 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newFile(name: String) {
         val dir = _state.value.currentDir
-        val originWorkspace = _state.value.activeUri to _state.value.activeLocalId
-        val workspace = provider.current.value
+        val originWorkspace = _state.value.browsingUri to _state.value.browsingLocalId
+        val workspace = browsingWorkspace
         val path = if (dir.isBlank()) name else "$dir/$name"
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -310,7 +394,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 var samePlace = false
                 _state.update { cur ->
-                    samePlace = cur.currentDir == dir && (cur.activeUri to cur.activeLocalId) == originWorkspace
+                    samePlace = cur.currentDir == dir && (cur.browsingUri to cur.browsingLocalId) == originWorkspace
                     if (refreshed != null && samePlace) cur.copy(entries = refreshed) else cur
                 }
                 if (samePlace) {
@@ -324,8 +408,8 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(path: String) {
         val originDir = _state.value.currentDir
-        val originWorkspace = _state.value.activeUri to _state.value.activeLocalId
-        val workspace = provider.current.value
+        val originWorkspace = _state.value.browsingUri to _state.value.browsingLocalId
+        val workspace = browsingWorkspace
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 workspace.delete(path)
@@ -347,7 +431,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
             }
             // 仅当用户仍停留在原目录/工作区且未切进别的文件编辑/预览时刷新列表，避免打断并发打开的文件。
             val after = _state.value
-            if (after.currentDir == originDir && (after.activeUri to after.activeLocalId) == originWorkspace &&
+            if (after.currentDir == originDir && (after.browsingUri to after.browsingLocalId) == originWorkspace &&
                 after.editingPath == null && after.previewPath == null
             ) {
                 openDir(originDir)
@@ -361,6 +445,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pickWorkspace(uri: Uri) {
+        browsingBinding = null
         provider.addExternal(uri)
         _state.update { it.copy(message = str(R.string.wsvm_added_workspace)) }
     }
@@ -375,6 +460,9 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeWorkspace(uri: String) {
         provider.remove(uri)
+        if (_state.value.browsingUri == uri) {
+            openWorkspace(null)
+        }
         _state.update { it.copy(message = str(R.string.wsvm_removed_workspace)) }
     }
 
@@ -395,6 +483,9 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
     fun renameLocalWorkspace(id: String, newName: String) {
         viewModelScope.launch {
             val result = provider.renameLocal(id, newName)
+            if (result.isSuccess && _state.value.browsingUri.isEmpty() && _state.value.browsingLocalId == id) {
+                openWorkspace(LOCAL_WORKSPACE_BINDING_PREFIX + id)
+            }
             _state.update { st ->
                 st.copy(
                     message = result.fold(
@@ -409,6 +500,9 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteLocalWorkspace(id: String, deleteFiles: Boolean) {
         viewModelScope.launch {
             val result = provider.deleteLocal(id, deleteFiles)
+            if (result.isSuccess && _state.value.browsingUri.isEmpty() && _state.value.browsingLocalId == id) {
+                openWorkspace(null)
+            }
             _state.update { st ->
                 st.copy(
                     message = result.fold(
@@ -461,7 +555,7 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun rollbackSnapshot(entry: com.mobileagent.data.workspace.WorkspaceSnapshots.Entry) {
         viewModelScope.launch {
-            val workspace = provider.current.value
+            val workspace = browsingWorkspace
             val name = withContext(Dispatchers.IO) { workspace.displayName }
             if (name != entry.workspaceName) {
                 _snapshotMessage.value = str(R.string.snap_other_workspace, entry.workspaceName)
@@ -476,8 +570,8 @@ class WorkspaceViewModel(app: Application) : AndroidViewModel(app) {
             )
             refreshSnapshots()
             // 内容可能被改回去：仅当仍停留在同一工作区时刷新，避免覆盖期间切换后的新工作区状态
-            if (provider.current.value === workspace) {
-                refresh(workspace)
+            if (browsingWorkspace === workspace) {
+                refresh(workspace, _state.value.browsingUri, _state.value.browsingLocalId)
             }
         }
     }

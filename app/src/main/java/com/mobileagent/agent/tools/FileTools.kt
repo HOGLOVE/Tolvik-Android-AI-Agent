@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.PathRuleMatcher
 import com.mobileagent.agent.ToolOutputPolicy
@@ -133,7 +135,7 @@ class ReadFileTool(private val provider: WorkspaceProvider) : AgentTool {
 
     override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
         val path = args.stringArg("path")
-        provider.current().readTextSlice(
+        provider.currentForRun().readTextSlice(
             relativePath = path,
             startLine = optionalIntArg(args, "startLine") ?: 1,
             endLine = optionalIntArg(args, "endLine"),
@@ -191,7 +193,7 @@ class WriteFileTool(
             ?: return@withContext ToolResult.error("缺少 content 参数，未写入 $path")
 
         // 写盘前快照：回滚要的是「这一步之前的原文」，所以必须在 write 前读
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val write = suspend {
             workspace.write(path, content).fold(
                 onSuccess = { ToolResult.ok("已写入 ${content.toByteArray().size} 字节到 $path") },
@@ -208,7 +210,7 @@ class WriteFileTool(
             runCatching { element.jsonPrimitive.contentOrNull }.getOrNull()
         } ?: return@withContext null
 
-        val existing = provider.current().read(path).getOrNull()
+        val existing = provider.currentForRun().read(path).getOrNull()
         if (existing == content) return@withContext null
         runCatching {
             renderUnifiedDiff(existing.orEmpty(), content, path, path)
@@ -249,7 +251,7 @@ class ListFilesTool(private val provider: WorkspaceProvider) : AgentTool {
         val recursive = (args["recursive"] as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull ?: false
         val maxDepth = ((args["max_depth"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull ?: DEFAULT_MAX_DEPTH)
             .coerceIn(0, HARD_MAX_DEPTH)
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
 
         if (!recursive && globPatterns.isEmpty()) {
             return@withContext workspace.list(path).fold(
@@ -342,7 +344,7 @@ class DeleteFileTool(
 
     override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
         val path = args.stringArg("path")
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val write = suspend {
             workspace.delete(path).fold(
                 onSuccess = { ToolResult.ok("已删除 $path") },
@@ -360,7 +362,7 @@ class DeleteFileTool(
     override suspend fun needsConfirmation(args: JsonObject): Boolean = withContext(Dispatchers.IO) {
         val path = args.stringArg("path").trim()
         if (path.isEmpty()) return@withContext false
-        isDirectoryTarget(provider.current(), path)
+        isDirectoryTarget(provider.currentForRun(), path)
     }
 
     /** 目录删除按次确认：不写「本会话总是允许」，否则一次放行等于放开整会话的递归删除。 */
@@ -369,7 +371,7 @@ class DeleteFileTool(
     override suspend fun preview(args: JsonObject): String? = withContext(Dispatchers.IO) {
         val path = args.stringArg("path").trim()
         if (path.isEmpty()) return@withContext null
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val entries = workspace.list(path).getOrNull() ?: return@withContext null
         describeDirectoryDelete(path, entries, strings)
     }
@@ -411,7 +413,7 @@ class CreateDirTool(private val provider: WorkspaceProvider) : AgentTool {
 
     override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
         val path = args.stringArg("path")
-        provider.current().createDir(path).fold(
+        provider.currentForRun().createDir(path).fold(
             onSuccess = { ToolResult.ok("目录已就绪: $path") },
             onFailure = { ToolResult.error(it.message ?: "创建目录失败") }
         )
@@ -456,7 +458,7 @@ class EditFileTool(
 
         if (path.isBlank()) return@withContext ToolResult.error("path 不能为空")
 
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val content = workspace.read(path).getOrElse {
             return@withContext ToolResult.error("读取失败: ${it.message ?: "文件不存在"}")
         }
@@ -481,7 +483,7 @@ class EditFileTool(
 
         if (path.isBlank() || oldString.isEmpty()) return@withContext null
 
-        val content = provider.current().read(path).getOrNull() ?: return@withContext null
+        val content = provider.currentForRun().read(path).getOrNull() ?: return@withContext null
         val updated = applyEdit(content, oldString, newString, replaceAll).getOrNull()
             ?: return@withContext null
         runCatching {
@@ -610,7 +612,7 @@ class ApplyPatchTool(
         val hunks = parsePatchHunks(args).getOrElse {
             return@withContext ToolResult.error(it.message ?: "hunks 非法")
         }
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val content = workspace.read(path).getOrElse {
             return@withContext ToolResult.error("读取失败: ${it.message ?: "文件不存在"}")
         }
@@ -630,7 +632,7 @@ class ApplyPatchTool(
         val path = args.stringArg("path")
         if (path.isBlank()) return@withContext null
         val hunks = parsePatchHunks(args).getOrNull() ?: return@withContext null
-        val content = provider.current().read(path).getOrNull() ?: return@withContext null
+        val content = provider.currentForRun().read(path).getOrNull() ?: return@withContext null
         val updated = applyPatchHunks(content, hunks).getOrNull() ?: return@withContext null
         runCatching {
             renderUnifiedDiff(content, updated, path, path)

@@ -51,21 +51,21 @@ class UpdateSystemTest {
         val urls = UpdateVersionLogic.buildCandidateUrls(
             primaryUrls = listOf(
                 "http://insecure.example.com/a.apk",
-                "https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"
+                "https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"
             ),
             mirrorPrefix = "https://gh-proxy.com"
         )
         assertEquals(
             listOf(
-                "https://gh-proxy.com/https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/Tolvik-1.0.1-release.apk",
-                "https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"
+                "https://gh-proxy.com/https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/Tolvik-1.0.1-release.apk",
+                "https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"
             ),
             urls
         )
 
         // 非 HTTPS 镜像前缀必须被忽略
         val directOnly = UpdateVersionLogic.buildCandidateUrls(
-            primaryUrls = listOf("https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"),
+            primaryUrls = listOf("https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"),
             mirrorPrefix = "http://bad-mirror.example.com/"
         )
         assertEquals(1, directOnly.size)
@@ -82,12 +82,12 @@ class UpdateSystemTest {
                 {
                   "name": "update.json",
                   "size": 512,
-                  "browser_download_url": "https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/update.json"
+                  "browser_download_url": "https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/update.json"
                 },
                 {
                   "name": "Tolvik-1.0.1-release.apk",
                   "size": 17000000,
-                  "browser_download_url": "https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"
+                  "browser_download_url": "https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/Tolvik-1.0.1-release.apk"
                 }
               ]
             }
@@ -95,7 +95,7 @@ class UpdateSystemTest {
         val snap = UpdateVersionLogic.parseGitHubRelease(raw)
         assertNotNull(snap)
         assertEquals(
-            "https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.1/update.json",
+            "https://github.com/HOGLOVE/tolvik/releases/download/v1.0.1/update.json",
             snap!!.manifestAssetUrl
         )
         val fb = snap.fallbackManifest
@@ -138,7 +138,7 @@ class UpdateSystemTest {
             apkSize = 18000000L,
             sha256 = "a".repeat(64),
             releaseNotes = "支持 ETag 304 复用缓存",
-            downloadUrls = listOf("https://github.com/HOGLOVE/Tolvik-Android-AI-Agent/releases/download/v1.0.0/Tolvik-1.0.0-release.apk"),
+            downloadUrls = listOf("https://github.com/HOGLOVE/tolvik/releases/download/v1.0.0/Tolvik-1.0.0-release.apk"),
             forceUpdate = false
         )
         val encoded = UpdateVersionLogic.encodeManifestJson(original)

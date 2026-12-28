@@ -118,6 +118,18 @@ class InternalWorkspace(
         file.inputStream().use { input -> readUpTo(input, effectiveMax) }
     }
 
+    override fun copyTo(relativePath: String, target: File, maxBytes: Long): Result<Long> = runCatching {
+        val file = guard.resolve(relativePath)
+        if (!file.isFile) error("不是文件: $relativePath")
+        val effectiveMax = maxBytes.coerceIn(1L, WorkspaceReadLimit.MAX_STREAM_COPY_BYTES)
+        val fileSize = file.length()
+        checkReadSize(relativePath, fileSize, effectiveMax)?.let { error(it) }
+        checkTargetFreeSpace(target, fileSize)
+        file.inputStream().use { input ->
+            copyStreamCapped(input, target, relativePath, effectiveMax)
+        }
+    }
+
     override fun write(relativePath: String, content: String): Result<Unit> =
         writeBytes(relativePath, content.toByteArray(Charsets.UTF_8))
 

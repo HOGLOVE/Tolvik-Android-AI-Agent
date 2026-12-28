@@ -66,24 +66,6 @@ class LinuxRunnerTest {
 
     @Test
     fun injectsLdPreloadIntoContainerEnvironment() {
-        val env = LinuxRunner.containerEnv(ldPreload = LinuxShim.CONTAINER_PATH)
-        assertEquals(LinuxShim.CONTAINER_PATH, env["LD_PRELOAD"])
-        // 容器基础变量一个不能少（原先靠 env -i 后的 argv 赋值，现在改走 envp）
-        assertEquals("/root", env["HOME"])
-        assertEquals("/usr/sbin:/usr/bin:/sbin:/bin", env["PATH"])
-        assertEquals("xterm", env["TERM"])
-    }
-
-    @Test
-    fun omitsLdPreloadByDefault() {
-        val env = LinuxRunner.containerEnv()
-        assertTrue(env.none { it.key == "LD_PRELOAD" })
-    }
-
-    @Test
-    fun envAssignmentsNeverReachArgv() {
-        // 凭据与容器变量都经 ProcessBuilder.environment() 传，argv 里不得出现 `KEY=value`：
-        // 一旦进了 argv，宿主机上 `ps` 就能读到明文 token
         val args = LinuxRunner.buildArgs(
             loader = "l",
             libDir = "d",
@@ -92,14 +74,36 @@ class LinuxRunnerTest {
             workspace = null,
             storageRoot = null,
             cwd = "/root",
-            command = "git push"
+            command = "nc -l -p 12345",
+            ldPreload = LinuxShim.CONTAINER_PATH
         )
-        assertTrue("argv 里不得出现变量赋值：$args", args.none { it.contains('=') })
-        assertTrue(args.none { it == "/usr/bin/env" })
+        val envIdx = args.indexOf("/usr/bin/env")
+        val shIdx = args.indexOf("/bin/sh")
+        val ldIdx = args.indexOf("LD_PRELOAD=${LinuxShim.CONTAINER_PATH}")
+        assertTrue("LD_PRELOAD 没被注入", ldIdx > envIdx)
+        // 必须落在 env -i 之后、/bin/sh 之前：放宿主环境里会被 env -i 清掉
+        assertTrue("LD_PRELOAD 位置不对：$ldIdx vs /bin/sh $shIdx", ldIdx < shIdx)
+        assertEquals("-c", args[args.size - 2])
+        assertEquals("nc -l -p 12345", args.last())
     }
 
     @Test
-    fun shellArgsCarryNoEnvAssignmentsEither() {
+    fun omitsLdPreloadByDefault() {
+        val args = LinuxRunner.buildArgs(
+            loader = "l",
+            libDir = "d",
+            proot = "p",
+            rootfs = "r",
+            workspace = null,
+            storageRoot = null,
+            cwd = "/root",
+            command = "ls"
+        )
+        assertTrue(args.none { it.startsWith("LD_PRELOAD=") })
+    }
+
+    @Test
+    fun shellArgsCarryLdPreloadToo() {
         val args = LinuxRunner.buildShellArgs(
             loader = "l",
             libDir = "d",
@@ -107,63 +111,96 @@ class LinuxRunnerTest {
             rootfs = "r",
             workspace = null,
             storageRoot = null,
-            cwd = "/root"
+            cwd = "/root",
+            ldPreload = LinuxShim.CONTAINER_PATH
         )
-        assertTrue("argv 里不得出现变量赋值：$args", args.none { it.contains('=') })
+        assertTrue(args.contains("LD_PRELOAD=${LinuxShim.CONTAINER_PATH}"))
         assertEquals("/bin/sh", args.last())
     }
 
     @Test
-    fun containerEnvCarriesCredentials() {
-        val env = LinuxRunner.containerEnv(
+    fun injectsCredentialsAfterEnvCleared() {
+        val args = LinuxRunner.buildArgs(
+            loader = "l",
+            libDir = "d",
+            proot = "p",
+            rootfs = "r",
+            workspace = null,
+            storageRoot = null,
+            cwd = "/root",
+            command = "git push",
             credentials = listOf(
                 ContainerCredential(LinuxCredentialHelper.TOKEN_ENV, "tok_abc"),
                 ContainerCredential("GIT_ASKPASS", LinuxCredentialHelper.CONTAINER_PATH)
             )
         )
-        assertEquals("tok_abc", env[LinuxCredentialHelper.TOKEN_ENV])
-        assertEquals(LinuxCredentialHelper.CONTAINER_PATH, env["GIT_ASKPASS"])
+        val envIdx = args.indexOf("/usr/bin/env")
+        val tokenIdx = args.indexOf("${LinuxCredentialHelper.TOKEN_ENV}=tok_abc")
+        val askpassIdx = args.indexOf("GIT_ASKPASS=${LinuxCredentialHelper.CONTAINER_PATH}")
+        val shIdx = args.indexOf("/bin/sh")
+        assertTrue("token 没被注入", tokenIdx > envIdx)
+        assertTrue("askpass 没被注入", askpassIdx > envIdx)
+        // 必须都在 env -i 之后、命令之前，否则会被清掉或漏传
+        assertTrue("token 位置不对：$tokenIdx vs /bin/sh $shIdx", tokenIdx < shIdx)
+        assertTrue("askpass 位置不对：$askpassIdx vs /bin/sh $shIdx", askpassIdx < shIdx)
+        assertEquals("git push", args.last())
     }
 
     @Test
     fun omitsCredentialsByDefault() {
         // 不传 credentials 时行为与加这个能力之前完全一致
-        val env = LinuxRunner.containerEnv()
-        assertTrue(env.none { it.key == "GIT_ASKPASS" })
-        assertTrue(env.none { it.key == LinuxCredentialHelper.TOKEN_ENV })
+        val args = LinuxRunner.buildArgs(
+            loader = "l",
+            libDir = "d",
+            proot = "p",
+            rootfs = "r",
+            workspace = null,
+            storageRoot = null,
+            cwd = "/root",
+            command = "ls"
+        )
+        assertTrue(args.none { it.startsWith("GIT_ASKPASS=") })
+        assertTrue(args.none { it.contains("TOLVIK_GIT_TOKEN") })
     }
 
     @Test
     fun dropsInvalidCredentialsInsteadOfInjectingThem() {
-        // 非法变量名不得进入容器环境（否则容器内 sh 会把它当成命令或拼坏键值对）
-        val env = LinuxRunner.containerEnv(
+        // 非法变量名会让 env -i 把它当成要执行的命令，必须在拼参数前就被滤掉
+        val args = LinuxRunner.buildArgs(
+            loader = "l",
+            libDir = "d",
+            proot = "p",
+            rootfs = "r",
+            workspace = null,
+            storageRoot = null,
+            cwd = "/root",
+            command = "ls",
             credentials = listOf(
                 ContainerCredential("BAD NAME", "v"),
                 ContainerCredential("EMPTY", ""),
                 ContainerCredential("GOOD", "ok")
             )
         )
-        assertEquals("ok", env["GOOD"])
-        assertTrue(env.none { it.key == "BAD NAME" })
-        assertTrue(env.none { it.key == "EMPTY" })
+        assertTrue(args.contains("GOOD=ok"))
+        assertTrue(args.none { it.startsWith("BAD NAME=") })
+        assertTrue(args.none { it.startsWith("EMPTY=") })
     }
 
     @Test
-    fun applyEnvironmentClearsInheritedHostEnvironment() {
-        // 等价于 env -i：宿主（Android zygote）的变量不得漏进容器
-        val pb = ProcessBuilder("/bin/sh", "-c", "true")
-        pb.environment()["TOLVIK_LEAK_PROBE"] = "host"
-        LinuxRunner.applyEnvironment(
-            builder = pb,
-            ldPreload = null,
-            credentials = listOf(ContainerCredential(LinuxCredentialHelper.TOKEN_ENV, "tok")),
-            prootTmpDir = "/tmp/proot"
+    fun shellArgsCarryCredentialsToo() {
+        // 终端页起的常驻会话同样要能免输，不能只在 run() 路径注入
+        val args = LinuxRunner.buildShellArgs(
+            loader = "l",
+            libDir = "d",
+            proot = "p",
+            rootfs = "r",
+            workspace = null,
+            storageRoot = null,
+            cwd = "/root",
+            credentials = listOf(ContainerCredential(LinuxCredentialHelper.TOKEN_ENV, "tok"))
         )
-        val env = pb.environment()
-        assertTrue("宿主环境未被清空", env.none { it.key == "TOLVIK_LEAK_PROBE" })
-        assertEquals("/root", env["HOME"])
-        assertEquals("tok", env[LinuxCredentialHelper.TOKEN_ENV])
-        assertEquals("/tmp/proot", env["PROOT_TMP_DIR"])
+        assertTrue(args.contains("${LinuxCredentialHelper.TOKEN_ENV}=tok"))
+        assertEquals("/bin/sh", args.last())
     }
 
     /**

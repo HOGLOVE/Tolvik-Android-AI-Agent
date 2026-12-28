@@ -166,7 +166,7 @@ internal class ToolExecutionEngine(
             args = args ?: JsonObject(emptyMap()),
             parseOk = args != null,
             // 参数非法时不判确认：串行分支会把解析错误原样回灌给模型（见 invokeToolCached）。
-            needsConfirm = args?.let { toolRegistry.needsConfirmation(call.function.name, it) } ?: false
+            needsConfirm = args?.let { withContext(RunScopeElement(runScope)) { toolRegistry.needsConfirmation(call.function.name, it) } } ?: false
         )
     }
 
@@ -294,7 +294,7 @@ internal class ToolExecutionEngine(
             val decision = CompletableDeferred<ToolDecision>()
             // 文件类工具先算 diff 给用户看；算不出来（读盘失败/超大文件降级）不阻塞确认
             val diff = try {
-                toolRegistry.preview(call.function.name, callArgs)
+                withContext(RunScopeElement(runScope)) { toolRegistry.preview(call.function.name, callArgs) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {

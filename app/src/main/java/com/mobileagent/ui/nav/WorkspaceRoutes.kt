@@ -75,15 +75,37 @@ internal fun NavGraphBuilder.workspaceRoutes(
         )
     }
 
-    composable("workspace") {
+    composable(
+        route = "workspace?binding={binding}",
+        arguments = listOf(
+            androidx.navigation.navArgument("binding") {
+                type = androidx.navigation.NavType.StringType
+                nullable = true
+                defaultValue = null
+            }
+        )
+    ) { backStackEntry ->
+        val binding = backStackEntry.arguments?.getString("binding")
         WorkspaceRoute(
             navController = navController,
+            initialBinding = binding,
         )
     }
 
-    composable("workspace_history") {
+    composable(
+        route = "workspace_history?binding={binding}",
+        arguments = listOf(
+            androidx.navigation.navArgument("binding") {
+                type = androidx.navigation.NavType.StringType
+                nullable = true
+                defaultValue = null
+            }
+        )
+    ) { backStackEntry ->
+        val binding = backStackEntry.arguments?.getString("binding")
         WorkspaceHistoryRoute(
             navController = navController,
+            initialBinding = binding,
         )
     }
 }
@@ -223,14 +245,17 @@ private fun WorkspaceListRoute(
         activeUri = state.activeUri,
         activeLocalId = state.activeLocalId,
         message = state.message,
-        onActivateLocal = { id ->
-            vm.activateLocalWorkspace(id)
-            navController.navigate("workspace")
+        onOpenLocal = { id ->
+            val binding = com.mobileagent.data.workspace.canonicalWorkspaceBinding(
+                com.mobileagent.data.workspace.LOCAL_WORKSPACE_BINDING_PREFIX + id
+            )
+            navController.navigate("workspace?binding=${android.net.Uri.encode(binding)}")
         },
-        onActivateExternal = { uri ->
-            vm.activateWorkspace(uri)
-            navController.navigate("workspace")
+        onOpenExternal = { uri ->
+            navController.navigate("workspace?binding=${android.net.Uri.encode(uri)}")
         },
+        onActivateLocal = vm::activateLocalWorkspace,
+        onActivateExternal = vm::activateWorkspace,
         onAddLocal = vm::addLocalWorkspace,
         onAddExternal = vm::pickWorkspace,
         onRenameLocal = vm::renameLocalWorkspace,
@@ -243,10 +268,14 @@ private fun WorkspaceListRoute(
 
 @Composable
 private fun WorkspaceRoute(
-    navController: NavHostController
+    navController: NavHostController,
+    initialBinding: String? = null
 ) {
     val vm: WorkspaceViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(initialBinding) {
+        vm.openWorkspace(initialBinding)
+    }
     WorkspaceScreen(
         state = state,
         onOpenDir = vm::openDir,
@@ -259,24 +288,34 @@ private fun WorkspaceRoute(
         onDismissMessage = vm::dismissMessage,
         onBack = { navController.popBackStackOrChat() },
         onPickWorkspace = vm::pickWorkspace,
-        onActivateWorkspace = vm::activateWorkspace,
-        onActivateLocalWorkspace = vm::activateLocalWorkspace,
+        onActivateWorkspace = vm::browseExternalWorkspace,
+        onActivateLocalWorkspace = vm::browseLocalWorkspace,
         onRemoveWorkspace = vm::removeWorkspace,
         onClosePreview = vm::closePreview,
-        onOpenHistory = { navController.navigate("workspace_history") }
+        onOpenHistory = {
+            val currentBinding = com.mobileagent.ui.workspace.activeWorkspaceBinding(
+                state.browsingUri,
+                state.browsingLocalId
+            )
+            navController.navigate("workspace_history?binding=${android.net.Uri.encode(currentBinding)}")
+        }
     )
 }
 
 @Composable
 private fun WorkspaceHistoryRoute(
-    navController: NavHostController
+    navController: NavHostController,
+    initialBinding: String? = null
 ) {
     val vm: WorkspaceViewModel = viewModel()
     val entries by vm.snapshots.collectAsStateWithLifecycle()
     val message by vm.snapshotMessage.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
-    // 进页面时拉一次：快照留在内存里跨进程会丢，必须在打开时从磁盘读
-    LaunchedEffect(Unit) { vm.refreshSnapshots() }
+    // 进页面时同步正在浏览的工作区并从磁盘刷新快照，避免浏览非激活工作区时无法回滚该工作区快照
+    LaunchedEffect(initialBinding) {
+        vm.openWorkspace(initialBinding)
+        vm.refreshSnapshots()
+    }
     SnapshotHistoryScreen(
         entries = entries,
         activeWorkspaceName = state.locationName,

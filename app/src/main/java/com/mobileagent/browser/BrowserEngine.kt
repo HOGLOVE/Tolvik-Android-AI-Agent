@@ -1005,10 +1005,15 @@ internal object BrowserEngine {
                         view.translationX = 0f
                         view.requestLayout()
                         delay(150)
-                        Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also { target ->
+                        val target = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                        try {
                             val canvas = Canvas(target)
                             if (scale < 1f) canvas.scale(scale, scale)
                             view.draw(canvas)
+                            target
+                        } catch (t: Throwable) {
+                            target.recycle()
+                            throw t
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -1033,10 +1038,13 @@ internal object BrowserEngine {
                         ?.drop(19)
                         ?.forEach { runCatching { it.delete() } }
                     val file = File(dir, "shot-" + System.currentTimeMillis() + ".png")
-                    FileOutputStream(file).use { out ->
+                    val ok = FileOutputStream(file).use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
-                    file
+                    if (ok) file else {
+                        runCatching { file.delete() }
+                        null
+                    }
                 }.getOrNull()
             }
         } finally {

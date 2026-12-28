@@ -52,6 +52,21 @@ interface Workspace {
             bytes
         }
 
+    /**
+     * 将工作区文件流式拷贝到目标本地文件 [target]，返回实际写入的字节数。
+     * 用于大视频/文件分享与会话附件导出：不受 16MB 堆内存 [WorkspaceReadLimit.MAX_BINARY_BYTES]
+     * 限制，默认上限 [WorkspaceReadLimit.MAX_STREAM_COPY_BYTES]（256MB）。
+     */
+    fun copyTo(
+        relativePath: String,
+        target: java.io.File,
+        maxBytes: Long = WorkspaceReadLimit.MAX_STREAM_COPY_BYTES
+    ): Result<Long> = readBytesCapped(relativePath, maxBytes).mapCatching { bytes ->
+        target.parentFile?.mkdirs()
+        target.writeBytes(bytes)
+        bytes.size.toLong()
+    }
+
     fun write(relativePath: String, content: String): Result<Unit>
 
     /** 写入二进制文件（图片、音频等）。 */

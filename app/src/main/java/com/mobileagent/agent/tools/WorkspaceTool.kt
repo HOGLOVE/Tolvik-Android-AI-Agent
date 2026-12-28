@@ -1,5 +1,9 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+import com.mobileagent.agent.currentRunScope
+import com.mobileagent.agent.currentRunWorkspace
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.stringArg
 import com.mobileagent.data.prefs.*
@@ -128,8 +132,15 @@ class WorkspaceTool(
     private suspend fun listAll(): ToolResult {
         val s = settingsStore.settings.first()
         val internal = s.activeWorkspaceUri.isBlank() && s.activeLocalWorkspaceId.isBlank()
+        val runWs = currentRunWorkspace()
+        val globalWs = provider.current()
         return ToolResult.ok(buildString {
-            append("当前：")
+            if (runWs != null && runWs.workspaceKey != globalWs.workspaceKey) {
+                append("本轮任务锁定工作区：${runWs.displayName}\n")
+                append("全局默认工作区：")
+            } else {
+                append("当前：")
+            }
             when {
                 internal -> append("内置（App 私有）\n")
                 s.activeLocalWorkspaceId.isNotBlank() -> {
@@ -167,7 +178,10 @@ class WorkspaceTool(
         val name = args.stringArg("name").trim()
         if (name.isEmpty()) return ToolResult.error("local_create 需要 name")
         return provider.addLocal(name).fold(
-            onSuccess = { id -> ToolResult.ok("已创建本地工作区「$name」(id=$id)") },
+            onSuccess = { createdName ->
+                currentRunScope()?.updateWorkspace(provider.current())
+                ToolResult.ok("已创建本地工作区「$createdName」")
+            },
             onFailure = { ToolResult.error("创建失败：${it.message ?: "未知错误"}") }
         )
     }
@@ -218,12 +232,14 @@ class WorkspaceTool(
         if (id.isEmpty() && uri.isEmpty()) return ToolResult.error("switch 需要 id（本地）或 uri（SAF）")
         return if (id.isNotEmpty()) {
             if (id == "builtin" || id == "-1") {
-                provider.activateLocalNow("")
+                val switched = provider.activateLocalNow("")
+                currentRunScope()?.updateWorkspace(switched)
                 return ToolResult.ok("已切回内置工作区")
             }
             val exists = settingsStore.settings.first().localWorkspaces.any { it.id == id }
             if (!exists) return ToolResult.error("未找到本地工作区 id=$id（用 list 查看）")
-            provider.activateLocalNow(id)
+            val switched = provider.activateLocalNow(id)
+            currentRunScope()?.updateWorkspace(switched)
             val name = settingsStore.settings.first().localWorkspaces.firstOrNull { it.id == id }?.name ?: id
             ToolResult.ok("已切换到本地工作区「$name」(id=$id)")
         } else {
@@ -234,7 +250,8 @@ class WorkspaceTool(
                         "通过系统文件选择器授权目录，工具无法代办。"
                 )
             }
-            provider.activateNow(uri)
+            val switched = provider.activateNow(uri)
+            currentRunScope()?.updateWorkspace(switched)
             val name = settingsStore.settings.first().workspaces.firstOrNull { it.uri == uri }?.name ?: uri
             ToolResult.ok("已切换到 SAF 工作区「$name」")
         }
@@ -263,7 +280,7 @@ class WorkspaceTool(
         val store = snapshots ?: return ToolResult.error("当前环境未启用工作区快照")
         val snapId = args.stringArg("id").trim().toLongOrNull()
             ?: return ToolResult.error("rollback 需要数字 id（先调 action=snapshots 查看）")
-        val outcome = store.restore(provider.current(), snapId)
+        val outcome = store.restore(provider.currentForRun(), snapId)
         return ToolResult.ok("已执行快照 #$snapId 回滚：$outcome")
     }
 }

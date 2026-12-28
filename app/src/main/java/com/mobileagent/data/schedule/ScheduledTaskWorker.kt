@@ -3,6 +3,7 @@ package com.mobileagent.data.schedule
 import com.mobileagent.data.prefs.*
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -52,13 +53,14 @@ class ScheduledTaskWorker(
         // shell 任务本身有 120s 超时，不需要前台服务，也就不会多出一条常驻通知。
         if (task.type != TASK_TYPE_SHELL) {
             runCatching {
-                setForeground(
-                    ForegroundInfo(
-                        FOREGROUND_NOTIFICATION_BASE + (task.id % 10_000).toInt(),
-                        TaskNotifier.foregroundNotification(applicationContext, task),
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    )
-                )
+                val notifId = FOREGROUND_NOTIFICATION_BASE + (task.id % 10_000).toInt()
+                val notif = TaskNotifier.foregroundNotification(applicationContext, task)
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ForegroundInfo(notifId, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                } else {
+                    ForegroundInfo(notifId, notif)
+                }
+                setForeground(info)
             }.onFailure {
                 if (it is CancellationException) throw it
                 // 前台服务被系统拒绝（配额/权限）时不能把任务一起拖死：退化为普通 Worker 继续跑。
@@ -202,10 +204,17 @@ class ScheduledTaskWorker(
             applicationContext.getString(R.string.task_session_title, task.title),
             task.personaId ?: DEFAULT_PERSONA_ID
         )
+        // 冻结定时任务运行期工作区：助手绑定了专属工作区时优先解析该工作区，否则捕获当前工作区快照，
+        // 避免任务后台执行期间用户在前台切换工作区导致串目录。
+        val taskWorkspace = persona?.workspaceUri?.let { binding ->
+            withContext(Dispatchers.IO) { locator.workspaceProvider.workspaceForBinding(binding) }
+        } ?: locator.workspaceProvider.current()
         locator.runAgent(
             sessionId, prompt, settings, personaPrompt, emptyList(), memories,
             // 后台没有人能点确认：需要确认的调用直接拒绝，否则 decision.await() 会一直挂起
-            autoDenyConfirmation = true
+            autoDenyConfirmation = true,
+            personaId = task.personaId,
+            workspace = taskWorkspace
         ).collect { }
 
         val content = locator.chatRepository.lastAssistantContent(sessionId)

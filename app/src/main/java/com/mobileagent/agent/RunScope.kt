@@ -1,7 +1,10 @@
 package com.mobileagent.agent
 
 import com.mobileagent.data.repo.MemoryRecallConfig
+import com.mobileagent.data.workspace.Workspace
+import com.mobileagent.data.workspace.WorkspaceProvider
 import com.mobileagent.model.AppSettings
+import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.currentCoroutineContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -60,8 +63,24 @@ class RunScope(
     /** 结构化用户澄清回调（仅主会话注入；子代理 / 定时任务为 null）。 */
     val askUserHandler: (suspend (AskUserRequest) -> AskUserResponse)? = null,
     /** 本次 run 对应的真实用户输入正文（供 task(plan) 刷新陈旧目标使用）。 */
-    val currentUserText: String? = null
+    val currentUserText: String? = null,
+    /**
+     * 本次 run 启动时冻结的工作区快照；null = 未提供（非 run 上下文/单测），取用时回退全局激活工作区。
+     *
+     * 为什么放进作用域：工具层原先每次调用实时读 `WorkspaceProvider.current()`，
+     * 用户在任务执行期间到设置页切换/浏览其它工作区，正在跑的任务会立刻串到新工作区读写文件或跑 shell。
+     */
+    workspace: Workspace? = null
 ) {
+    /** 本次 run 绑定的工作区；仅当本轮内主动调用 `workspace(action=switch)` 时才经 [updateWorkspace] 更新。 */
+    @Volatile
+    var workspace: Workspace? = workspace
+        private set
+
+    fun updateWorkspace(next: Workspace) {
+        workspace = next
+    }
+
     /** 摘要水位：压缩把早期消息折叠到哪条为止。run 中途压缩成功会前移，工具据此优先返回更旧的原文。 */
     @Volatile
     var summaryUpToId: Long? = summaryUpToId
@@ -95,10 +114,35 @@ class RunScope(
     }
 }
 
-/** 把 [scope] 挂到协程上下文上；工具执行期间经 [currentRunScope] 读取。 */
-class RunScopeElement(val scope: RunScope) : AbstractCoroutineContextElement(Key) {
+private val runScopeThreadLocal = ThreadLocal<RunScope?>()
+
+/**
+ * 把 [scope] 挂到协程上下文上；工具执行期间经 [currentRunScope] 读取。
+ * 同时实现 [ThreadContextElement]，让同步桥（如 JS 插件宿主桥、同步导出回调）也能经
+ * [currentRunScopeOnThread] 读到当前 run 绑定的工作区快照。
+ */
+class RunScopeElement(val scope: RunScope) :
+    AbstractCoroutineContextElement(Key),
+    ThreadContextElement<RunScope?> {
     companion object Key : CoroutineContext.Key<RunScopeElement>
+
+    override fun updateThreadContext(context: CoroutineContext): RunScope? {
+        val previous = runScopeThreadLocal.get()
+        runScopeThreadLocal.set(scope)
+        return previous
+    }
+
+    override fun restoreThreadContext(context: CoroutineContext, oldState: RunScope?) {
+        if (oldState == null) {
+            runScopeThreadLocal.remove()
+        } else {
+            runScopeThreadLocal.set(oldState)
+        }
+    }
 }
+
+/** 同步上下文读取当前线程绑定的 run 作用域；非工具执行期返回 null。 */
+fun currentRunScopeOnThread(): RunScope? = runScopeThreadLocal.get()
 
 /** 当前协程所在的 run 作用域；非工具执行期（如单测直跑）返回 null。 */
 suspend fun currentRunScope(): RunScope? =
@@ -157,3 +201,22 @@ suspend fun currentRunSettingsOr(fallback: suspend () -> AppSettings): AppSettin
  */
 suspend fun currentRunRecallConfigOr(fallback: suspend () -> MemoryRecallConfig): MemoryRecallConfig =
     currentRunScope()?.recallConfig ?: fallback()
+
+/** 当前 run 启动时冻结的工作区快照；非 run 上下文返回 null。 */
+suspend fun currentRunWorkspace(): Workspace? = currentRunScope()?.workspace
+
+/** 工具层取工作区的统一口径：run 内用启动快照，非 run 上下文回退 [fallback]。 */
+suspend fun currentRunWorkspaceOr(fallback: () -> Workspace): Workspace =
+    currentRunWorkspace() ?: fallback()
+
+/** 同步上下文取工作区的统一口径：当前线程绑定了 run 作用域时优先用其工作区快照，否则回退 [fallback]。 */
+fun currentRunWorkspaceOnThreadOr(fallback: () -> Workspace): Workspace =
+    currentRunScopeOnThread()?.workspace ?: fallback()
+
+/** 挂起工具取工作区的便捷扩展：run 内优先用冻结快照，非 run 上下文回退全局 [WorkspaceProvider.current]。 */
+suspend fun WorkspaceProvider.currentForRun(): Workspace =
+    currentRunWorkspaceOr { current() }
+
+/** 同步桥取工作区的便捷扩展：run 线程内优先用冻结快照，非 run 上下文回退全局 [WorkspaceProvider.current]。 */
+fun WorkspaceProvider.currentForRunSync(): Workspace =
+    currentRunWorkspaceOnThreadOr { current() }

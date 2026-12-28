@@ -1,5 +1,7 @@
 package com.mobileagent.agent.tools
 
+import com.mobileagent.agent.currentForRun
+
 import com.mobileagent.agent.AgentTool
 import com.mobileagent.agent.PathRuleMatcher
 import com.mobileagent.agent.ToolTrust
@@ -200,7 +202,7 @@ class SearchTool(private val provider: WorkspaceProvider) : AgentTool {
         // 否则模型会为不存在的结果换关键词重搜（正是要治的重复调用）。
         val probeLimit = limit + 1
 
-        val workspace = provider.current()
+        val workspace = provider.currentForRun()
         val hits = mutableListOf<String>()
         var visitedFiles = 0
         var visitedDirs = 0

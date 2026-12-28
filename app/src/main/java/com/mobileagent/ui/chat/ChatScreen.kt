@@ -251,7 +251,7 @@ fun ChatScreen(
         ?.name
         ?: stringResource(R.string.assistant_picker_default)
     val internalWorkspaceName = stringResource(R.string.workspace_picker_internal)
-    val activeWorkspaceName = when {
+    val activeWorkspaceName = state.lockedWorkspaceName ?: when {
         state.settings.activeWorkspaceUri.isNotBlank() -> state.settings.workspaces
             .firstOrNull { it.uri == state.settings.activeWorkspaceUri }
             ?.name

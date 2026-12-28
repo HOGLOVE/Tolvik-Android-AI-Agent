@@ -331,7 +331,9 @@ class ServiceLocator(private val context: Context) {
          * 的时间戳（长工具执行期间没有事件，看门狗会误杀）。
          * 默认空实现＝不启用（定时任务、插件桥等非会话入口）。
          */
-        onToolHeartbeat: () -> Unit = {}
+        onToolHeartbeat: () -> Unit = {},
+        /** 本次 run 启动时冻结的工作区快照，透传给 AgentRunner 进 RunScope。 */
+        workspace: com.mobileagent.data.workspace.Workspace? = null
     ): kotlinx.coroutines.flow.Flow<com.mobileagent.agent.AgentEvent> =
         // 包一层 flow：pathRulesFromSkills() 要读库（挂起），而本方法本身不是 suspend。
         // 规则在**收集开始时**读一次，与 agentRunner.run 内部「启动时取快照」的口径一致
@@ -356,7 +358,8 @@ class ServiceLocator(private val context: Context) {
                 // 放在这里而不是 AgentRunner 内部，是因为 Runner 刻意不依赖技能仓库
                 // （保持纯 JVM 可测），与 skillRelevantText 同一模式。
                 pathRules = rules,
-                onToolHeartbeat = onToolHeartbeat
+                onToolHeartbeat = onToolHeartbeat,
+                workspace = workspace
             ).collect { emit(it) }
         }
 

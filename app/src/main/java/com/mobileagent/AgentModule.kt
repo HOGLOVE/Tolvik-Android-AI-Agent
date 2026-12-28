@@ -1,5 +1,7 @@
 package com.mobileagent
 
+import com.mobileagent.agent.currentForRunSync
+
 import android.content.Context
 import com.mobileagent.agent.AgentRunner
 import com.mobileagent.agent.AgentTexts
@@ -232,6 +234,10 @@ internal class AgentModule(
             ) +
             ZipDirTool(workspace) +
             com.mobileagent.agent.tools.UnzipTool(workspace) +
+            com.mobileagent.agent.tools.AttachFileTool(
+                workspace,
+                attachmentsDir = java.io.File(context.filesDir, com.mobileagent.util.AttachmentCleaner.DIR_NAME)
+            ) +
             com.mobileagent.agent.tools.ShareFileTool(workspace, context, previewStrings) +
             com.mobileagent.agent.tools.ReadDocumentTool(workspace) +
             com.mobileagent.agent.tools.AskUserTool() +
@@ -263,7 +269,7 @@ internal class AgentModule(
             MemoryTool(
                 memoryRepository(),
                 { cachedSettings().activePersonaId },
-                { path, content -> workspace.current().write(path, content) },
+                { path, content -> workspace.currentForRunSync().write(path, content) },
                 { pid -> pid?.takeIf { it >= 0 }?.let { personaRepository().get(it)?.normalizedMemoryMode() } ?: PERSONA_MEMORY_ALL }
             ) +
             SettingsTool(settings, previewStrings, com.mobileagent.agent.tools.AndroidLocalSettingsBridge(context)) { availableReadUrlAdapters().map { it.id } }
