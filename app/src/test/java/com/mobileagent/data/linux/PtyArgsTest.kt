@@ -31,7 +31,6 @@ class BuildShellArgsPtyTest {
             workspace = null,
             storageRoot = null,
             cwd = "/workspace",
-            ldPreload = null,
             hasScript = hasScript
         )
 
@@ -47,9 +46,12 @@ class BuildShellArgsPtyTest {
     fun `with script the shell is wrapped and output goes to dev null`() {
         val list = args(true)
         assertEquals("/dev/null", list.last())
-        // script 必须紧跟在 TERM=xterm 之后，且 -c 的正是 /bin/sh
-        val termIndex = list.indexOf("TERM=xterm")
-        assertEquals(listOf("/usr/bin/script", "-q", "-c", "/bin/sh"), list.subList(termIndex + 1, list.size - 1))
+        // script 是 argv 的最后一段，-c 的正是 /bin/sh（环境变量不再进 argv）
+        assertEquals(
+            listOf("/usr/bin/script", "-q", "-c", "/bin/sh", "/dev/null"),
+            list.takeLast(5)
+        )
+        assert(!list.any { it.startsWith("TERM=") })
     }
 
     @Test

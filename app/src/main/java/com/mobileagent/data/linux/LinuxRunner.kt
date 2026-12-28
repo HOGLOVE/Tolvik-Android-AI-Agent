@@ -21,15 +21,8 @@ object LinuxRunner {
         storageRoot: String?,
         cwd: String,
         command: String?,
-        /** 容器兼容模式的 LD_PRELOAD 值（见 [LinuxShim]）；null = 不注入，保持旧行为。 */
-        ldPreload: String? = null,
         /** 仅 command == null（常驻会话）时有意义：用 `script -qc sh` 包一层拿真 PTY。 */
-        hasScript: Boolean = false,
-        /**
-         * 要注入容器环境的通用凭据（见 [ContainerCredential]）。空 = 不注入。
-         * 宿主不认识具体服务，只按 `envVar=value` 塞进环境；消费方式由容器内工具自己决定。
-         */
-        credentials: List<ContainerCredential> = emptyList()
+        hasScript: Boolean = false
     ): List<String> = buildList {
         add(loader)
         add("--library-path"); add(libDir)
@@ -50,15 +43,9 @@ object LinuxRunner {
             add("-b")
             add("$storageRoot:/sdcard")
         }
-        add("/usr/bin/env"); add("-i")
-        add("HOME=/root")
-        // 容器兼容 shim 注入到【容器内】环境：env -i 会清掉宿主环境，放外面传不进去
-        if (ldPreload != null) add("LD_PRELOAD=$ldPreload")
-        add("PATH=/usr/sbin:/usr/bin:/sbin:/bin")
-        add("TERM=xterm")
-        // 通用凭据注入：同样必须在 env -i 之后，否则被清掉。
-        // sanitize 在数据类里做，这里只负责拼参数。
-        ContainerCredential.sanitize(credentials).forEach { add("${it.envVar}=${it.value}") }
+        // 容器环境变量（HOME / PATH / TERM / LD_PRELOAD / 凭据）不在这里拼 argv：
+        // 它们由 [containerEnv] 经 ProcessBuilder.environment() 注入，值不会出现在
+        // 命令行参数里，`ps` 也就读不到凭据。详见 [containerEnv]。
         if (command != null) {
             add("/bin/sh")
             add("-c")
@@ -88,9 +75,7 @@ object LinuxRunner {
         workspace: File?,
         storageRoot: String?,
         cwd: String,
-        ldPreload: String? = null,
-        hasScript: Boolean = false,
-        credentials: List<ContainerCredential> = emptyList()
+        hasScript: Boolean = false
     ): List<String> = buildArgs(
         loader = loader,
         libDir = libDir,
@@ -100,10 +85,48 @@ object LinuxRunner {
         storageRoot = storageRoot,
         cwd = cwd,
         command = null,
-        ldPreload = ldPreload,
-        hasScript = hasScript,
-        credentials = credentials
+        hasScript = hasScript
     )
+
+    /**
+     * 容器内进程的环境变量表（纯函数，可单测）。
+     *
+     * 为什么走 ProcessBuilder.environment() 而不是 `env -i VAR=value`：
+     * `env -i` 的赋值都是 argv 的一部分，宿主机上 `ps` 一读就是明文（凭据泄漏面）。
+     * ProcessBuilder.environment() 经 execve 的 envp 传给子进程，不进命令行参数，
+     * `ps` 只看得到命令看不到值。宿主侧先 clear() 再 putAll()，效果等同于 `env -i`：
+     * Android zygote 的 ANDROID_* / BOOTCLASSPATH 等不会漏进容器。
+     *
+     * [ldPreload] 只在容器内路径存在（proot 重写后），宿主上的 proot 进程加载它会
+     * 因文件不存在被 musl loader 忽略，不影响宿主进程。
+     */
+    fun containerEnv(
+        ldPreload: String? = null,
+        credentials: List<ContainerCredential> = emptyList()
+    ): Map<String, String> = buildMap {
+        put("HOME", "/root")
+        if (ldPreload != null) put("LD_PRELOAD", ldPreload)
+        put("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        put("TERM", "xterm")
+        // sanitize 在数据类里做，这里只负责搬运
+        ContainerCredential.sanitize(credentials).forEach { put(it.envVar, it.value) }
+    }
+
+    /**
+     * 把 [containerEnv] 装进 [ProcessBuilder]：先清空宿主环境（等价于 `env -i`），
+     * 再写入容器变量，最后补 proot 自己需要的 PROOT_TMP_DIR。
+     */
+    internal fun applyEnvironment(
+        builder: ProcessBuilder,
+        ldPreload: String?,
+        credentials: List<ContainerCredential>,
+        prootTmpDir: String
+    ) {
+        val e = builder.environment()
+        e.clear()
+        e.putAll(containerEnv(ldPreload, credentials))
+        e["PROOT_TMP_DIR"] = prootTmpDir
+    }
 
     /**
      * rootfs 里是否有 `script`（util-linux 的 PTY 包装器）。
@@ -131,12 +154,10 @@ object LinuxRunner {
                 workspace = workspace,
                 storageRoot = storageRoot,
                 cwd = cwd,
-                ldPreload = env.compatPreloadValue(),
-                hasScript = hasScript(env),
-                credentials = credentials
+                hasScript = hasScript(env)
             )
         ).redirectErrorStream(true)
-        builder.environment()["PROOT_TMP_DIR"] = env.tmpDir.absolutePath
+        applyEnvironment(builder, env.compatPreloadValue(), credentials, env.tmpDir.absolutePath)
         builder.start()
     }.getOrNull()
 
@@ -157,15 +178,13 @@ object LinuxRunner {
             workspace = workspace,
             storageRoot = storageRoot,
             cwd = cwd,
-            command = command,
-            ldPreload = env.compatPreloadValue(),
-            credentials = credentials
+            command = command
         )
         return try {
             env.tmpDir.mkdirs()
             val builder = ProcessBuilder(args).redirectErrorStream(true)
             // proot 需要可写的临时目录（默认 /tmp 在 Android 上不可写）
-            builder.environment()["PROOT_TMP_DIR"] = env.tmpDir.absolutePath
+            applyEnvironment(builder, env.compatPreloadValue(), credentials, env.tmpDir.absolutePath)
             val process = builder.start()
             try {
                 runCatching { process.outputStream.close() }

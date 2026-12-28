@@ -10,8 +10,9 @@ package com.mobileagent.data.linux
  * 安全边界：
  * - **不落盘**：值只活在本次命令的进程环境里，命令结束即消失，不会写进 rootfs
  *   或 `.git-credentials`。
- * - [LinuxRunner] 用 `env -i` 清空宿主环境，所以值必须经 proot 命令行参数传入，
- *   因而 `ps` 可见（与既有 `LD_PRELOAD` 同一条路径）。不要在容器里跑不可信的常驻进程。
+ * - [LinuxRunner] 经 `ProcessBuilder.environment()`（execve 的 envp）注入，值**不出现
+ *   在命令行参数里**，宿主机上 `ps` 读不到；宿主侧先清空继承来的环境再写入容器变量，
+ *   容器内看不到 Android 的 `ANDROID_*` / `BOOTCLASSPATH` 等。
  * - 值来自应用内已加密存储的凭据（见 `SettingsStore`），执行层拿到的只是明文副本，
  *   用完不缓存、不写日志。
  */
@@ -22,7 +23,7 @@ data class ContainerCredential(
     val value: String
 ) {
 
-    /** 环境变量名不合法时 `env -i` 会把它当成要执行的命令，必须挡在注入之前。 */
+    /** 环境变量名不合法时注入会被宿主侧拒绝，必须挡在注入之前。 */
     fun isValid(): Boolean = ENV_NAME.matches(envVar) && value.isNotEmpty()
 
     companion object {

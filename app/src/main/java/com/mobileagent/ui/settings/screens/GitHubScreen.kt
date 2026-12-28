@@ -64,9 +64,13 @@ private const val VERIFY_URI_FALLBACK = "https://github.com/login/device"
 /**
  * 生成 PAT 的直达地址：scope 与描述都由 URL 预填，用户进去只需点最下面的生成按钮。
  * 用 fine-grained 之外的经典 token 页是因为它能用查询参数预填 scope。
+ *
+ * scope 固定 `repo,workflow`：容器内的 git 需要 `repo` 才能 push，
+ * 改动 `.github/workflows/` 下的文件还需要 `workflow`；只预填 `read:user`
+ * 会让用户在容器里 push 时才撞上 403，且无法回头补勾。
  */
 private const val PAT_CREATE_URI =
-    "https://github.com/settings/tokens/new?scopes=read:user&description=Tolvik"
+    "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Tolvik"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Container credentials (the GitHub PAT used by `git push` inside the PRoot environment) are now passed through `ProcessBuilder.environment()` instead of `env -i KEY=value` command-line arguments, so the token is no longer visible to `ps` on the host; the container still receives a clean environment because the inherited host environment is cleared first.
+- The PAT creation link in settings now pre-fills the `repo,workflow` scopes instead of `read:user`, matching what container-side git needs.
+
 ### Fixed
 - Release workflow now publishes the in-app update manifest `update.json` (versionCode / apkSize / sha256 / downloadUrls) as a GitHub Release asset and uploads it with the other release artifacts, so in-app updates get a checksummed manifest instead of only the unchecksummed Releases-API fallback.
 
