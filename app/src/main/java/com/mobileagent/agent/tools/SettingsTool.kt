@@ -433,7 +433,8 @@ class SettingsTool(
     // ---------------------------------------------------------------- 入口
 
     override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
-        when (val action = args.stringArg("action", "get")) {
+        val action = args.stringArg("action", "get")
+        val result = when (action) {
             "keys" -> ToolResult.ok(renderKeys(args))
             "get" -> ToolResult.ok(renderValues(args))
             "set" -> setValue(args)
@@ -456,6 +457,17 @@ class SettingsTool(
                 "未知 action: $action（可用 keys / get / set / batch / patch / list_providers / switch_provider / update_provider / add_provider / delete_provider / reset_read_url_adapter / set_read_url_adapter / save_profile / list_profiles / load_profile / delete_profile / diagnose / undo）"
             )
         }
+        if (!result.isError && action in SETTINGS_MUTATING_ACTIONS) {
+            try {
+                val fresh = settingsStore.settings.first()
+                com.mobileagent.agent.currentRunScope()?.updateSettingsFromGlobal(fresh)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                com.mobileagent.util.AppLog.error("settings", "热刷新 RunScope 设置失败: ${e.message}")
+            }
+        }
+        result
     }
 
     // ---------------------------------------------------------------- keys
@@ -1329,6 +1341,12 @@ class SettingsTool(
         private val PROFILE_LOCK = Any()
         private val ENCODE_JSON = Json { encodeDefaults = true }
         private val PROVIDER_ID_REGEX = Regex("^[a-zA-Z0-9._-]{2,48}$")
+
+private val SETTINGS_MUTATING_ACTIONS = setOf(
+    "set", "batch", "patch",
+    "switch_provider", "update_provider", "add_provider", "delete_provider",
+    "load_profile", "undo"
+)
     }
 }
 

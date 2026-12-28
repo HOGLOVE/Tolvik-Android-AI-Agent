@@ -36,6 +36,8 @@ class AuditRound14RegressionTest {
     fun videoPollPathRejectsTraversalAndDelimiters() {
         assertEquals("/v1/videos/vid_123-abc", resolveVideoPollPath("/v1/videos", "", "vid_123-abc"))
         assertEquals("/v1/tasks/vid_123/status", resolveVideoPollPath("/v1/videos", "/v1/tasks/{id}/status", "vid_123"))
+        assertEquals("/api/v1/tasks/vid_123", resolveVideoPollPath("/api/v1/services/aigc/video-generation/video-synthesis", "/api/v1/tasks/{task_id}", "vid_123"))
+        assertEquals("/api/v1/tasks/vid_123", resolveVideoPollPath("/api/v1/services/aigc/video-generation/video-synthesis", "/api/v1/tasks/{taskId}", "vid_123"))
 
         listOf("", " ", ".", "..", "../admin", "a/b", "a\\b", "id?x=1", "id#frag", "id\nnext").forEach { bad ->
             try {

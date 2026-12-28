@@ -370,6 +370,22 @@ class AnthropicClient(
         imageUrl: String
     ): ByteArray = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
 
+    override fun submitVideoTask(
+        prompt: String,
+        model: String,
+        size: String,
+        durationSeconds: Int?,
+        path: String,
+        imageUrl: String
+    ): VideoSubmitResult = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
+
+    override fun pollVideoTask(
+        taskId: String,
+        path: String,
+        resultPath: String,
+        maxWaitMs: Long
+    ): VideoPollResult = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
+
     private fun mapNonStreamResponse(root: JsonObject): NonStreamResponse {
         val contentBlocks = root.contentBlocks()
         val text = contentBlocks.mapNotNull { it.string("text")?.takeIf { value -> it.string("type") == "text" } }

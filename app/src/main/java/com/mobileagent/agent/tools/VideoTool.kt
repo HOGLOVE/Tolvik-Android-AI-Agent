@@ -1,8 +1,9 @@
 package com.mobileagent.agent.tools
 
-import com.mobileagent.agent.currentForRun
-
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.mobileagent.agent.AgentTool
+import com.mobileagent.agent.currentForRun
 import com.mobileagent.agent.currentRunSessionId
 import com.mobileagent.agent.stringArg
 import com.mobileagent.data.workspace.WorkspaceProvider
@@ -11,84 +12,120 @@ import com.mobileagent.model.Attachment
 import com.mobileagent.model.ProviderPreset
 import com.mobileagent.model.ToolResult
 import com.mobileagent.net.ApiHttpException
+import com.mobileagent.net.DASHSCOPE_DEFAULT_RESULT_PATH
 import com.mobileagent.net.OpenAiClient
+import com.mobileagent.net.VideoPollResult
+import com.mobileagent.net.VideoProtocol
+import com.mobileagent.net.VideoSubmitResult
+import com.mobileagent.net.detectVideoProtocol
 import com.mobileagent.util.AppLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
+import java.util.Locale
 
 /**
- * 文生视频 / 图生视频：调用供应商的 /videos/generations（支持同步直返与异步轮询），
- * 结果存到工作区 videos/ 目录。
+ * 文生视频 / 图生视频：调用供应商的 /videos/generations 或 DashScope /video-synthesis
+ * （支持同步直返、异步提交与 `task_id` 续查），结果存到工作区 videos/ 目录并作为视频附件挂到当前会话。
  *
- * 与 [ImageTool] 共享同一套双基准并发隔离机制（模型名取 run 生效设置，供应商槽取启动全局快照）。
+ * 与 [ImageTool] 共享同一套双基准并发隔离机制（模型名取 run 生效设置，供应商槽取启动全局快照，
+ * 本轮内经 `settings` 工具改配置后会自动热同步）。
  */
 class VideoTool(
     private val settingsProvider: suspend () -> AppSettings,
     private val workspaceProvider: WorkspaceProvider,
     private val clientFactory: (AppSettings) -> OpenAiClient,
     private val globalSettingsProvider: suspend () -> AppSettings = settingsProvider,
-    private val attachmentsDir: File? = null
+    private val attachmentsDir: File? = null,
+    private val imageCompressor: (ByteArray, String) -> Pair<ByteArray, String> = ::compressVideoReferenceImageIfNeeded
 ) : AgentTool {
 
     override val name = "generate_video"
     override val description =
-        "根据文字描述（可选参考图）生成视频，保存到工作区 videos/ 目录并返回路径；" +
-            "需先在 设置 → 默认模型 → 视频模型 里指定模型，且供应商需支持 /videos/generations。"
+        "根据文字描述（可选参考图）生成视频，保存到工作区 videos/ 目录并直接附到会话中播放；" +
+            "需先在 设置 → 默认模型 → 视频模型 里指定模型（支持 OpenAI/智谱 与阿里云 DashScope 原生协议）。" +
+            "若供应商拒绝 size/duration 可留空；支持 wait=false 异步提交返回 task_id，或传 task_id 续查已提交任务。"
 
-    override val requiredArgs = listOf("prompt")
+    override val requiredArgs = emptyList<String>()
 
     override fun properties(): JsonObject = buildJsonObject {
         putJsonObject("prompt") {
             put("type", "string")
-            put("description", "视频画面的文字描述（越具体越好）")
+            put("description", "视频画面的文字描述（提交新任务时必填；续查 task_id 时可省略）")
         }
         putJsonObject("size") {
             put("type", "string")
-            put("description", "分辨率或比例，如 1280x720、16:9；留空用供应商默认")
+            put("description", "分辨率或比例，如 1280x720、1280*720、16:9；若供应商拒绝可留空用默认")
         }
         putJsonObject("duration") {
             put("type", "integer")
-            put("description", "视频时长（秒），可选；留空用供应商默认")
+            put("description", "视频时长（秒），可选；若供应商拒绝可留空用默认")
         }
         putJsonObject("image_url") {
             put("type", "string")
-            put("description", "可选参考图（图生视频）：支持 http(s) 图片链接或工作区相对路径（png/jpeg/jpg/webp，不超过 5MB）")
+            put("description", "可选参考图（图生视频）：支持 http(s) 图片链接或工作区相对路径（png/jpeg/jpg/webp，不超过 5MB，超 1MB 将自动压缩）")
+        }
+        putJsonObject("task_id") {
+            put("type", "string")
+            put("description", "可选：已有异步视频任务的 task_id；传入时跳过提交，直接续查该任务并下载保存")
+        }
+        putJsonObject("wait") {
+            put("type", "boolean")
+            put("description", "可选（默认 true）：设为 false 时提交后立即返回 task_id，不阻塞等待出片，后续可传 task_id 续查")
+        }
+        putJsonObject("name") {
+            put("type", "string")
+            put("description", "可选输出文件名（不含目录，如 opening_shot.mp4）；留空按提示词摘要与时间戳自动命名")
         }
     }
 
     override suspend fun invoke(args: JsonObject): ToolResult = withContext(Dispatchers.IO) {
-        val prompt = args.stringArg("prompt")
-        if (prompt.isBlank()) return@withContext ToolResult.error("generate_video 需要 prompt")
+        val resumeTaskId = args.stringArg("task_id").trim()
+        val prompt = args.stringArg("prompt").trim()
+        if (resumeTaskId.isEmpty() && prompt.isBlank()) {
+            return@withContext ToolResult.error("generate_video 需要 prompt（或传 task_id 续查已有任务）")
+        }
         val size = args.stringArg("size").trim()
         val duration = (args["duration"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
         val rawImageUrl = args.stringArg("image_url").trim()
+        val wait = (args["wait"] as? JsonPrimitive)?.booleanOrNull ?: true
+        val customName = args.stringArg("name").trim()
 
         val workspace = workspaceProvider.currentForRun()
-        val resolvedImageUrl = resolveVideoImageUrl(rawImageUrl) { relPath ->
-            workspace.localPath(relPath)?.let { lp ->
-                val f = java.io.File(lp)
-                if (f.isFile && f.length() > VIDEO_IMAGE_MAX_BYTES) {
-                    val mb = String.format(java.util.Locale.ROOT, "%.2f", f.length() / (1024.0 * 1024.0))
-                    return@resolveVideoImageUrl Result.failure(
-                        IllegalArgumentException("参考图过大（${mb} MB），不能超过 5 MB")
-                    )
-                }
+        val resolvedImageUrl = if (resumeTaskId.isNotEmpty()) {
+            ""
+        } else {
+            resolveVideoImageUrl(
+                rawImageUrl = rawImageUrl,
+                readWorkspaceBytes = { relPath ->
+                    workspace.localPath(relPath)?.let { lp ->
+                        val f = File(lp)
+                        if (f.isFile && f.length() > VIDEO_IMAGE_MAX_BYTES) {
+                            val mb = String.format(Locale.ROOT, "%.2f", f.length() / (1024.0 * 1024.0))
+                            return@resolveVideoImageUrl Result.failure(
+                                IllegalArgumentException("参考图过大（${mb} MB），不能超过 5 MB")
+                            )
+                        }
+                    }
+                    workspace.readBytesCapped(relPath, VIDEO_IMAGE_MAX_BYTES.toLong())
+                },
+                compressImage = imageCompressor
+            ).getOrElse { e ->
+                return@withContext ToolResult.error("读取视频参考图失败：${e.message}")
             }
-            workspace.readBytesCapped(relPath, VIDEO_IMAGE_MAX_BYTES.toLong())
-        }.getOrElse { e ->
-            return@withContext ToolResult.error("读取视频参考图失败：${e.message}")
         }
 
         val runSettings = settingsProvider()
@@ -110,21 +147,42 @@ class VideoTool(
         val videoResultPath = resolveVideoResultPathTemplate(
             configuredPath = targetCfg?.videoResultPath,
             providerId = ok.settings.providerId,
-            videoBaseUrl = targetCfg?.videoBaseUrl.orEmpty()
+            videoBaseUrl = targetCfg?.videoBaseUrl.orEmpty(),
+            videoApiPath = videoPath
         )
         val model = videoSettings.model
-
         val client = clientFactory(videoSettings)
-        val bytes = runCatching {
+
+        val pollOutcome = runCatching {
             runInterruptible {
-                try {
-                    client.generateVideo(prompt, model, size, duration, videoPath, videoResultPath, resolvedImageUrl)
-                } catch (e: Throwable) {
-                    if (size.isNotBlank() && isVideoSizeRejectedError(e)) {
-                        AppLog.info("video", "size=$size 被供应商拒绝，去掉 size 重试一次：${e.message}")
-                        client.generateVideo(prompt, model, "", duration, videoPath, videoResultPath, resolvedImageUrl)
-                    } else {
-                        throw e
+                if (resumeTaskId.isNotEmpty()) {
+                    return@runInterruptible client.pollVideoTask(
+                        taskId = resumeTaskId,
+                        path = videoPath,
+                        resultPath = videoResultPath
+                    )
+                }
+                val submitted = submitWithParamFallback(
+                    client = client,
+                    prompt = prompt,
+                    model = model,
+                    size = size,
+                    duration = duration,
+                    videoPath = videoPath,
+                    resolvedImageUrl = resolvedImageUrl
+                )
+                when (submitted) {
+                    is VideoSubmitResult.Immediate -> VideoPollResult.Completed(submitted.bytes)
+                    is VideoSubmitResult.Pending -> {
+                        if (!wait) {
+                            VideoPollResult.StillRunning(submitted.taskId, "submitted")
+                        } else {
+                            client.pollVideoTask(
+                                taskId = submitted.taskId,
+                                path = videoPath,
+                                resultPath = videoResultPath
+                            )
+                        }
                     }
                 }
             }
@@ -136,36 +194,126 @@ class VideoTool(
             )
         }
 
-        val name = videoArtifactPath()
-        val saved = workspace.writeBytes(name, bytes)
-        if (saved.isFailure) {
-            return@withContext ToolResult.error("保存视频失败：${saved.exceptionOrNull()?.message}")
-        }
-
-        val local = resolveChatMediaAttachmentPath(workspace, name, bytes, attachmentsDir)
-        ToolResult.ok(
-            text = "已生成视频并保存到 $name（${bytes.size / 1024} KB）",
-            attachments = local?.let {
-                listOf(
-                    Attachment(
-                        path = it,
-                        name = name.substringAfterLast('/'),
-                        mime = "video/mp4",
-                        kind = Attachment.KIND_VIDEO
-                    )
+        when (pollOutcome) {
+            is VideoPollResult.StillRunning -> {
+                val statusLabel = pollOutcome.lastStatus.ifBlank { "pending" }
+                val hint = if (!wait) {
+                    "已提交异步视频任务（task_id=${pollOutcome.taskId}，状态=$statusLabel）。请稍后调用 generate_video(task_id=\"${pollOutcome.taskId}\") 获取成片。"
+                } else {
+                    "视频任务仍在生成中（task_id=${pollOutcome.taskId}，当前状态=$statusLabel，未丢单）。请稍后调用 generate_video(task_id=\"${pollOutcome.taskId}\") 续查结果，不要重复提交。"
+                }
+                ToolResult.ok(hint)
+            }
+            is VideoPollResult.Completed -> {
+                val bytes = pollOutcome.bytes
+                val name = videoArtifactPath(
+                    prompt = prompt,
+                    customName = customName
                 )
-            }.orEmpty()
-        )
+                val saved = workspace.writeBytes(name, bytes)
+                if (saved.isFailure) {
+                    return@withContext ToolResult.error("保存视频失败：${saved.exceptionOrNull()?.message}")
+                }
+
+                val local = resolveChatMediaAttachmentPath(workspace, name, bytes, attachmentsDir)
+                ToolResult.ok(
+                    text = "已生成视频并保存到 $name（${bytes.size / 1024} KB）",
+                    attachments = local?.let {
+                        listOf(
+                            Attachment(
+                                path = it,
+                                name = name.substringAfterLast('/'),
+                                mime = "video/mp4",
+                                kind = Attachment.KIND_VIDEO
+                            )
+                        )
+                    }.orEmpty()
+                )
+            }
+        }
     }
 }
 
-internal suspend fun videoArtifactPath(now: Long = System.currentTimeMillis()): String =
-    "videos/${currentRunSessionId() ?: 0L}-$now.mp4"
+/**
+ * 两级参数降级重试：
+ * 1) 首次失败若传了 `size` 且命中参数拒绝（4xx + size/1214 等），先剥离 `size` 重试；
+ * 2) 若仍失败（或首次未传 `size`）且传了 `duration` 且命中参数拒绝（4xx + duration/时长/1214 等），
+ *    同时剥离 `size` 与 `duration` 再试一次。
+ */
+internal fun submitWithParamFallback(
+    client: OpenAiClient,
+    prompt: String,
+    model: String,
+    size: String,
+    duration: Int?,
+    videoPath: String,
+    resolvedImageUrl: String
+): VideoSubmitResult {
+    try {
+        return client.submitVideoTask(prompt, model, size, duration, videoPath, resolvedImageUrl)
+    } catch (e: Throwable) {
+        if (size.isNotBlank() && (isVideoSizeRejectedError(e) || isVideoParamRejectedError(e))) {
+            AppLog.info("video", "size=$size 被供应商拒绝，去掉 size 重试一次：${e.message}")
+            try {
+                return client.submitVideoTask(prompt, model, "", duration, videoPath, resolvedImageUrl)
+            } catch (e2: Throwable) {
+                if (duration != null && isVideoParamRejectedError(e2)) {
+                    AppLog.info("video", "duration=$duration 仍被供应商拒绝，同时去掉 size+duration 重试：${e2.message}")
+                    return client.submitVideoTask(prompt, model, "", null, videoPath, resolvedImageUrl)
+                }
+                throw e2
+            }
+        }
+        if (duration != null && isVideoParamRejectedError(e)) {
+            AppLog.info("video", "duration=$duration 被供应商拒绝，去掉 duration 重试一次：${e.message}")
+            return client.submitVideoTask(prompt, model, size, null, videoPath, resolvedImageUrl)
+        }
+        throw e
+    }
+}
+
+internal suspend fun videoArtifactPath(
+    now: Long = System.currentTimeMillis(),
+    prompt: String = "",
+    customName: String = ""
+): String {
+    val cleanedCustom = sanitizeVideoFileName(customName)
+    if (cleanedCustom.isNotEmpty()) {
+        val withExt = if (cleanedCustom.endsWith(".mp4", ignoreCase = true)) cleanedCustom else "$cleanedCustom.mp4"
+        return "videos/$withExt"
+    }
+    val slug = buildPromptSlug(prompt)
+    return if (slug.isNotEmpty()) {
+        "videos/$slug-$now.mp4"
+    } else {
+        "videos/${currentRunSessionId() ?: 0L}-$now.mp4"
+    }
+}
+
+private fun sanitizeVideoFileName(raw: String): String {
+    val base = raw.trim().substringAfterLast('/').substringAfterLast('\\')
+        .replace(Regex("\\.{2,}"), "_")
+        .replace(Regex("[^\\p{L}\\p{N}._-]"), "_")
+        .replace(Regex("_+"), "_")
+        .trim('_', '.')
+    return base.take(48)
+}
+
+private fun buildPromptSlug(prompt: String): String {
+    val cleaned = prompt.trim()
+        .replace(Regex("[\\r\\n\\t]+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}_-]+"), "_")
+        .replace(Regex("_+"), "_")
+        .trim('_')
+    return cleaned.take(24)
+}
 
 internal const val VIDEO_MODEL_NOT_CONFIGURED =
     "未配置视频模型：请在 设置 → 默认模型 → 视频模型 里指定"
 
 internal const val VIDEO_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+internal const val VIDEO_IMAGE_COMPRESS_THRESHOLD_BYTES = 1024 * 1024
+internal const val VIDEO_IMAGE_MAX_EDGE = 1024
 
 internal fun chooseVideoModelSettings(run: AppSettings, base: AppSettings): RoleModelChoice {
     val modelRaw = run.videoModel.ifBlank { base.videoModel }.trim()
@@ -178,20 +326,28 @@ internal fun chooseVideoModelSettings(run: AppSettings, base: AppSettings): Role
 
 /**
  * 解析供应商的生视频异步结果查询路径模板：
- * 优先取供应商条目里显式配置的值；留空时回退到内置预设默认值（例如 zhipu 的 `/async-result/{id}`），
- * 使老用户无需手动补填也能直接跑通。
+ * 1) 优先取供应商条目里显式配置的值；
+ * 2) 留空时若 `videoApiPath` 属于 DashScope 原生路径（含 `video-synthesis` / `image2video`），
+ *    自动推断 `/api/v1/tasks/{task_id}`；
+ * 3) 否则若未覆写 `videoBaseUrl`，回退到内置预设默认值（例如 zhipu 的 `/async-result/{id}`）。
  */
 internal fun resolveVideoResultPathTemplate(
     configuredPath: String?,
     providerId: String,
-    videoBaseUrl: String = ""
+    videoBaseUrl: String = "",
+    videoApiPath: String = ""
 ): String =
     configuredPath?.trim()?.takeIf { it.isNotBlank() }
-        ?: if (videoBaseUrl.isNotBlank()) "" else ProviderPreset.byId(providerId).videoResultPath
+        ?: if (detectVideoProtocol(videoApiPath) == VideoProtocol.DASHSCOPE_NATIVE) {
+            DASHSCOPE_DEFAULT_RESULT_PATH
+        } else if (videoBaseUrl.isNotBlank()) {
+            ""
+        } else {
+            ProviderPreset.byId(providerId).videoResultPath
+        }
 
 /**
- * 判定异常是否属于「供应商拒绝当前 size 参数」的 4xx 报错：
- * 仅命中 4xx 且报错文案提及 size / 尺寸 / 分辨率 时才允许去掉 size 重试一次。
+ * 判定异常是否属于「供应商拒绝当前 size 参数」的 4xx 报错。
  */
 internal fun isVideoSizeRejectedError(error: Throwable): Boolean {
     val httpErr = error as? ApiHttpException ?: return false
@@ -203,13 +359,88 @@ internal fun isVideoSizeRejectedError(error: Throwable): Boolean {
 }
 
 /**
+ * 判定异常是否属于「供应商拒绝 size / duration 等参数」的 4xx 报错（含智谱 code 1214 等）。
+ */
+internal fun isVideoParamRejectedError(error: Throwable): Boolean {
+    if (isVideoSizeRejectedError(error)) return true
+    val httpErr = error as? ApiHttpException ?: return false
+    if (httpErr.statusCode !in 400..499) return false
+    val msg = httpErr.message.orEmpty()
+    return msg.contains("duration", ignoreCase = true) ||
+        msg.contains("时长") ||
+        msg.contains("秒数") ||
+        msg.contains("1214") ||
+        msg.contains("InvalidParameter", ignoreCase = true)
+}
+
+/**
+ * 当本地参考图大于 1MB（或长边 > 1024px）时，用 Android BitmapFactory 下采样并转 JPEG 压缩至 ≤ 1MB，
+ * 避免 3MB PNG 经 base64 膨胀至 4MB+ 被上游网关拒收；纯 JVM 单测环境下优雅回退原字节。
+ */
+internal fun compressVideoReferenceImageIfNeeded(
+    bytes: ByteArray,
+    mime: String
+): Pair<ByteArray, String> {
+    if (bytes.size <= VIDEO_IMAGE_COMPRESS_THRESHOLD_BYTES) return bytes to mime
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching bytes to mime
+
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / sample > VIDEO_IMAGE_MAX_EDGE * 2) sample *= 2
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+            ?: return@runCatching bytes to mime
+        val scaled = try {
+            val curLong = maxOf(decoded.width, decoded.height)
+            if (curLong > VIDEO_IMAGE_MAX_EDGE) {
+                val ratio = VIDEO_IMAGE_MAX_EDGE.toFloat() / curLong.toFloat()
+                val w = (decoded.width * ratio).toInt().coerceAtLeast(1)
+                val h = (decoded.height * ratio).toInt().coerceAtLeast(1)
+                val next = Bitmap.createScaledBitmap(decoded, w, h, true)
+                if (next !== decoded) decoded.recycle()
+                next
+            } else {
+                decoded
+            }
+        } catch (e: Throwable) {
+            decoded.recycle()
+            throw e
+        }
+
+        try {
+            var best: ByteArray? = null
+            for (quality in intArrayOf(85, 70, 55)) {
+                val out = ByteArrayOutputStream()
+                if (scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)) {
+                    val candidate = out.toByteArray()
+                    best = candidate
+                    if (candidate.size <= VIDEO_IMAGE_COMPRESS_THRESHOLD_BYTES) break
+                }
+            }
+            val compressed = best?.takeIf { it.isNotEmpty() && it.size < bytes.size } ?: return@runCatching bytes to mime
+            AppLog.info(
+                "video",
+                "视频参考图自动压缩：${bytes.size / 1024} KB ($mime) → ${compressed.size / 1024} KB (image/jpeg, ${scaled.width}x${scaled.height})"
+            )
+            compressed to "image/jpeg"
+        } finally {
+            scaled.recycle()
+        }
+    }.getOrElse { bytes to mime }
+}
+
+/**
  * 解析图生视频参考图参数：
  * - 留空：返回空串；
  * - http(s) 链接或 data:image/ URI：原样透传；
- * - 工作区相对路径：读取字节、校验扩展名与 5MB 上限，编成 data URI。
+ * - 工作区相对路径：读取字节、校验扩展名与 5MB 上限，超 1MB 时经 [compressImage] 压缩后再编成 data URI。
  */
 internal fun resolveVideoImageUrl(
     rawImageUrl: String,
+    compressImage: (ByteArray, String) -> Pair<ByteArray, String> = ::compressVideoReferenceImageIfNeeded,
     readWorkspaceBytes: (String) -> Result<ByteArray>
 ): Result<String> {
     val trimmed = rawImageUrl.trim()
@@ -230,14 +461,14 @@ internal fun resolveVideoImageUrl(
             }
             val estimatedBytes = ((payload.length.toLong() * 3L) / 4L - padding).coerceAtLeast(0L)
             if (estimatedBytes > VIDEO_IMAGE_MAX_BYTES) {
-                val mb = String.format(java.util.Locale.ROOT, "%.2f", estimatedBytes / (1024.0 * 1024.0))
+                val mb = String.format(Locale.ROOT, "%.2f", estimatedBytes / (1024.0 * 1024.0))
                 return Result.failure(IllegalArgumentException("参考图过大（约 ${mb} MB），不能超过 5 MB"))
             }
         }
         return Result.success(trimmed)
     }
     val fileName = trimmed.substringAfterLast('/').substringAfterLast('\\')
-    val ext = if ('.' in fileName) fileName.substringAfterLast('.').lowercase() else ""
+    val ext = if ('.' in fileName) fileName.substringAfterLast('.').lowercase(Locale.ROOT) else ""
     val mime = when (ext) {
         "png" -> "image/png"
         "jpg", "jpeg" -> "image/jpeg"
@@ -256,9 +487,10 @@ internal fun resolveVideoImageUrl(
         return Result.failure(IllegalArgumentException("工作区图片 $trimmed 内容为空"))
     }
     if (bytes.size > VIDEO_IMAGE_MAX_BYTES) {
-        val mb = String.format(java.util.Locale.ROOT, "%.2f", bytes.size / (1024.0 * 1024.0))
+        val mb = String.format(Locale.ROOT, "%.2f", bytes.size / (1024.0 * 1024.0))
         return Result.failure(IllegalArgumentException("参考图过大（${mb} MB），不能超过 5 MB"))
     }
-    val encoded = Base64.getEncoder().encodeToString(bytes)
-    return Result.success("data:$mime;base64,$encoded")
+    val (finalBytes, finalMime) = compressImage(bytes, mime)
+    val encoded = Base64.getEncoder().encodeToString(finalBytes)
+    return Result.success("data:$finalMime;base64,$encoded")
 }

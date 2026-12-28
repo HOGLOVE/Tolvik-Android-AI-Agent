@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -369,8 +370,8 @@ open class OpenAiClient(
     internal var videoPollIntervalMs: Long = 3_000L
 
     /**
-     * 视频生成（POST /videos/generations）。
-     * 同时兼容同步直返（data[0].url / url / b64_json）与异步任务轮询（id / task_id → GET <resultPath>）。
+     * 视频生成（POST /videos/generations 或 DashScope /video-synthesis）。
+     * 同时兼容同步直返与异步任务轮询（含 OpenAI/智谱 顶层字段与 DashScope `output.*` 嵌套字段）。
      */
     open fun generateVideo(
         prompt: String,
@@ -381,52 +382,115 @@ open class OpenAiClient(
         resultPath: String = "",
         imageUrl: String = ""
     ): ByteArray {
-        val resolvedPath = path.trim().trimEnd('/').ifBlank { "/videos/generations" }
-        val payload = buildJsonObject {
-            put("model", model)
-            put("prompt", prompt)
-            if (size.isNotBlank()) put("size", size)
-            if (durationSeconds != null && durationSeconds > 0) put("duration", durationSeconds)
-            if (imageUrl.isNotBlank()) put("image_url", imageUrl)
+        return when (val submitted = submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl)) {
+            is VideoSubmitResult.Immediate -> submitted.bytes
+            is VideoSubmitResult.Pending -> {
+                when (val polled = pollVideoTask(submitted.taskId, path, resultPath, VIDEO_DEFAULT_POLL_TIMEOUT_MS)) {
+                    is VideoPollResult.Completed -> polled.bytes
+                    is VideoPollResult.StillRunning ->
+                        throw IOException("视频生成超时（超过 5 分钟，taskId=${polled.taskId}，最后状态=${polled.lastStatus.ifBlank { "pending" }}）")
+                }
+            }
         }
-        val request = authorizedRequest(urlFor(resolvedPath))
+    }
+
+    /** 提交视频生成任务：同步直返视频字节，或返回异步 taskId（支持 OpenAI/智谱 与 DashScope 原生协议）。 */
+    open fun submitVideoTask(
+        prompt: String,
+        model: String,
+        size: String = "",
+        durationSeconds: Int? = null,
+        path: String = "/videos/generations",
+        imageUrl: String = ""
+    ): VideoSubmitResult {
+        val resolvedPath = path.trim().trimEnd('/').ifBlank { "/videos/generations" }
+        val protocol = detectVideoProtocol(resolvedPath)
+        val payload = buildVideoSubmitPayload(protocol, prompt, model, size, durationSeconds, imageUrl)
+        val submitHeaders = if (protocol == VideoProtocol.DASHSCOPE_NATIVE) {
+            mapOf(DASHSCOPE_ASYNC_HEADER to "enable")
+        } else {
+            emptyMap()
+        }
+        val request = authorizedRequest(
+            url = videoUrlFor(resolvedPath),
+            extraRequestHeaders = submitHeaders,
+            includeAsyncHeader = true
+        )
             .addHeader("Content-Type", "application/json")
             .post(payload.toString().toRequestBody(JSON_MEDIA))
             .build()
 
-        val initialObj = http.newCall(request).execute().use { response ->
+        val (rawText, initialObj) = http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) failRequest("视频生成", response)
             val text = readBodyBounded(response, VIDEO_JSON_MAX_BYTES)
-            runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                ?: throw IOException("视频生成响应格式无效")
+            val parsed = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                ?: throw IOException("视频生成响应格式无效（${summarizeVideoResponse(text)}）")
+            text to parsed
         }
 
-        extractVideoBytesOrUrl(initialObj)?.let { return it }
+        extractVideoBytesOrUrl(initialObj)?.let { return VideoSubmitResult.Immediate(it) }
 
-        val taskId = (initialObj["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: (initialObj["task_id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: throw IOException("响应中没有视频数据或任务 ID")
+        val taskId = extractVideoTaskId(initialObj)
+        if (taskId != null) return VideoSubmitResult.Pending(taskId)
 
-        val deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(300L)
+        val snippet = summarizeVideoResponse(rawText)
+        AppLog.info("video", "视频提交响应未解析到视频数据或任务 ID（path=$resolvedPath）：$snippet")
+        throw IOException("响应中没有视频数据或任务 ID（原始响应片段：$snippet）")
+    }
+
+    /** 轮询已提交的异步视频任务（绝不携带 X-DashScope-Async 请求头）；超时仍在进行时返回 [VideoPollResult.StillRunning] 供续查。 */
+    open fun pollVideoTask(
+        taskId: String,
+        path: String = "/videos/generations",
+        resultPath: String = "",
+        maxWaitMs: Long = VIDEO_DEFAULT_POLL_TIMEOUT_MS
+    ): VideoPollResult {
+        val resolvedPath = path.trim().trimEnd('/').ifBlank { "/videos/generations" }
+        val effectiveResultPath = resultPath.trim().ifBlank {
+            if (detectVideoProtocol(resolvedPath) == VideoProtocol.DASHSCOPE_NATIVE) {
+                DASHSCOPE_DEFAULT_RESULT_PATH
+            } else {
+                ""
+            }
+        }
+        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMs.coerceAtLeast(1L))
         var consecutivePollErrors = 0
-        while (System.nanoTime() - deadlineNs < 0L) {
+        var lastStatus = ""
+        var firstPoll = true
+        while (firstPoll || System.nanoTime() - deadlineNs < 0L) {
             if (Thread.currentThread().isInterrupted) {
                 throw IOException("视频生成已取消")
             }
-            try {
-                Thread.sleep(videoPollIntervalMs.coerceAtLeast(1L))
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IOException("视频生成已取消", e)
+            if (!firstPoll) {
+                try {
+                    Thread.sleep(videoPollIntervalMs.coerceAtLeast(1L))
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("视频生成已取消", e)
+                }
             }
-            val pollPath = resolveVideoPollPath(resolvedPath, resultPath, taskId)
-            val pollReq = authorizedRequest(urlFor(pollPath)).get().build()
-            val pollObj = try {
+            firstPoll = false
+            val pollPath = resolveVideoPollPath(resolvedPath, effectiveResultPath, taskId)
+            val pollReq = authorizedRequest(videoUrlFor(pollPath), includeAsyncHeader = false).get().build()
+            val (rawText, pollObj) = try {
                 http.newCall(pollReq).execute().use { response ->
-                    if (!response.isSuccessful) failRequest("查询视频任务", response, allowKeyRotation = false)
+                    if (!response.isSuccessful) {
+                        if (response.code == 404) {
+                            val body = failBody(response)
+                            AppLog.error("http", "查询视频任务 失败 HTTP 404 (pollPath=$pollPath): ${body.take(300)}")
+                            throw ApiHttpException(
+                                statusCode = 404,
+                                retryAfterMs = null,
+                                allowKeyRotation = false,
+                                message = "HTTP 404 (轮询路径 $pollPath 未找到，请检查 video_result_path 模板): $body"
+                            )
+                        }
+                        failRequest("查询视频任务", response, allowKeyRotation = false)
+                    }
                     val text = readBodyBounded(response, VIDEO_JSON_MAX_BYTES)
-                    runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                        ?: throw IOException("视频任务轮询响应格式无效")
+                    val parsed = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                        ?: throw IOException("视频任务轮询响应格式无效（${summarizeVideoResponse(text)}）")
+                    text to parsed
                 }
             } catch (e: ApiHttpException) {
                 // 仅对 5xx 瞬时故障做有限重试；4xx（401/403/404 等）立刻失败。
@@ -444,30 +508,38 @@ open class OpenAiClient(
             }
             consecutivePollErrors = 0
 
-            extractVideoBytesOrUrl(pollObj)?.let { return it }
+            extractVideoBytesOrUrl(pollObj)?.let { return VideoPollResult.Completed(it) }
             val status = extractVideoTaskStatus(pollObj)
+            if (status.isNotBlank()) lastStatus = status
             if (status in VIDEO_FAILURE_STATUSES) {
-                val errMsg = (pollObj["error"] as? JsonPrimitive)?.contentOrNull
-                    ?: ((pollObj["error"] as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull
-                    ?: (pollObj["message"] as? JsonPrimitive)?.contentOrNull
-                    ?: status
+                val errMsg = extractVideoFailureMessage(pollObj, status)
+                AppLog.info("video", "视频任务失败 taskId=$taskId status=$status: ${summarizeVideoResponse(rawText)}")
                 throw IOException("视频生成任务失败：$errMsg")
             }
             if (status in VIDEO_SUCCESS_STATUSES) {
-                throw IOException("视频生成任务已完成，但响应中未找到视频地址")
+                val snippet = summarizeVideoResponse(rawText)
+                AppLog.info("video", "视频任务已完成但未找到地址 taskId=$taskId: $snippet")
+                throw IOException("视频生成任务已完成，但响应中未找到视频地址（原始响应片段：$snippet）")
             }
         }
-        throw IOException("视频生成超时（超过 5 分钟，taskId=$taskId）")
+        return VideoPollResult.StillRunning(taskId = taskId, lastStatus = lastStatus)
     }
 
     private fun extractVideoBytesOrUrl(root: JsonObject): ByteArray? {
         val status = extractVideoTaskStatus(root)
+        val outputObj = root["output"] as? JsonObject
+        val outputResultObj = (outputObj?.get("results") as? JsonArray)?.firstOrNull() as? JsonObject
         val videoResultObj = when (val vr = root["video_result"]) {
             is JsonArray -> vr.firstOrNull() as? JsonObject
             is JsonObject -> vr
             else -> null
         }
-        val nested = videoResultObj ?: (root["data"] as? JsonArray)?.firstOrNull() as? JsonObject
+        val nested = videoResultObj
+            ?: (root["data"] as? JsonArray)?.firstOrNull() as? JsonObject
+            ?: outputResultObj
+            ?: outputObj?.takeIf {
+                it["video_url"] is JsonPrimitive || it["url"] is JsonPrimitive || it["b64_json"] is JsonPrimitive
+            }
         // 任务尚在进行中或已失败时，禁止从顶层 root["url"] 兜底下载，避免把任务查询链接当 MP4。
         val first = nested ?: if (status in VIDEO_PENDING_STATUSES || status in VIDEO_FAILURE_STATUSES) {
             return null
@@ -479,8 +551,8 @@ open class OpenAiClient(
             val decoded = runCatching { Base64.getMimeDecoder().decode(b64) }.getOrNull()
             if (decoded != null && decoded.isNotEmpty()) return decoded
         }
-        val url = (first["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: (first["video_url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val url = (first["video_url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (first["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return null
         mediaDownloadClient(url).newCall(Request.Builder().url(url).get().build()).execute().use { download ->
             if (!download.isSuccessful) failRequest("下载生成视频", download, allowKeyRotation = false)
@@ -548,8 +620,16 @@ open class OpenAiClient(
     private fun failBody(response: okhttp3.Response): String =
         runCatching { com.mobileagent.util.redact(response.peekBody(400).string()) }.getOrNull().orEmpty()
 
-    /** 所有发往供应商 API 的请求都必须带相同的鉴权与自定义请求头。图片 CDN 下载不走这里。 */
-    private fun authorizedRequest(url: HttpUrl): Request.Builder {
+    /**
+     * 所有发往供应商 API 的请求都必须带相同的鉴权与自定义请求头。图片 CDN 下载不走这里。
+     * 默认过滤 `X-DashScope-Async` 异步头，避免其泄漏到聊天 POST、模型列表 GET 或视频轮询 GET；
+     * 仅视频提交 POST 显式开启 [includeAsyncHeader] 并按需追加 [extraRequestHeaders]。
+     */
+    private fun authorizedRequest(
+        url: HttpUrl,
+        extraRequestHeaders: Map<String, String> = emptyMap(),
+        includeAsyncHeader: Boolean = false
+    ): Request.Builder {
         if (safeApiKey.isNotEmpty()) {
             findInvalidApiKeyChar(safeApiKey)?.let { bad ->
                 throw IOException(
@@ -560,7 +640,13 @@ open class OpenAiClient(
         val builder = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $safeApiKey")
-        extraHeaders.forEach { (key, value) -> builder.header(key, value) }
+        extraHeaders.forEach { (key, value) ->
+            if (!includeAsyncHeader && key.equals(DASHSCOPE_ASYNC_HEADER, ignoreCase = true)) {
+                return@forEach
+            }
+            builder.header(key, value)
+        }
+        extraRequestHeaders.forEach { (key, value) -> builder.header(key, value) }
         return builder
     }
 
@@ -583,6 +669,20 @@ open class OpenAiClient(
         return raw.toHttpUrlOrNull() ?: throw IOException(
             "Base URL 格式无效：请检查是否以 http:// 或 https:// 开头、主机名中是否有空格。请在 设置 → 模型 里修正后重试。"
         )
+    }
+
+    private fun videoUrlFor(path: String): HttpUrl {
+        val raw = resolveVideoUrl(safeBaseUrl, path)
+        val target = raw.toHttpUrlOrNull() ?: throw IOException(
+            "生视频接口地址格式无效（$raw）：请检查 Base URL 与生视频 API 路径配置。"
+        )
+        val base = safeBaseUrl.toHttpUrlOrNull()
+        if (base != null && !target.host.equals(base.host, ignoreCase = true)) {
+            throw IOException(
+                "生视频路径不允许跨主机指向 ${target.host}（避免鉴权头外泄）；如需独立视频域名，请配置 video_base_url。"
+            )
+        }
+        return target
     }
 
     /**
@@ -776,20 +876,149 @@ internal fun readBytesBounded(response: okhttp3.Response, maxBytes: Long): ByteA
     }
     return buf.readByteArray()
 }
+internal const val DASHSCOPE_ASYNC_HEADER = "X-DashScope-Async"
+internal const val DASHSCOPE_DEFAULT_RESULT_PATH = "/api/v1/tasks/{task_id}"
+private const val VIDEO_DEFAULT_POLL_TIMEOUT_MS = 300_000L
+
+/** 视频生成协议形态。 */
+internal enum class VideoProtocol {
+    OPENAI_COMPAT,
+    DASHSCOPE_NATIVE
+}
+
+/** 视频任务提交结果：同步直返字节，或异步任务 ID。 */
+sealed class VideoSubmitResult {
+    class Immediate(val bytes: ByteArray) : VideoSubmitResult()
+    data class Pending(val taskId: String) : VideoSubmitResult()
+}
+
+/** 视频任务轮询结果：已出片，或超时仍在生成中（保留 taskId 供续查）。 */
+sealed class VideoPollResult {
+    class Completed(val bytes: ByteArray) : VideoPollResult()
+    data class StillRunning(val taskId: String, val lastStatus: String = "") : VideoPollResult()
+}
+
+/**
+ * 拼接视频提交/轮询的完整请求 URL：
+ * - [path] 本身是完整 http(s) URL 时直接使用；
+ * - DashScope 原生根路径（`/api/v1/...`）遇到 `/compatible-mode/v1` 或 `/compatible-mode` 的 Base URL 时，
+ *   自动剥离兼容模式前缀，避免拼出 `/compatible-mode/v1/api/v1/...` 导致 404；
+ * - 其余路径沿用 `baseUrl + "/" + path` 标准拼接。
+ */
+internal fun resolveVideoUrl(baseUrl: String, path: String): String {
+    val trimmedPath = path.trim()
+    if (trimmedPath.startsWith("http://", ignoreCase = true) ||
+        trimmedPath.startsWith("https://", ignoreCase = true)
+    ) {
+        return trimmedPath
+    }
+    val cleanBase = baseUrl.trim().trimEnd('/')
+    val normalizedPath = "/" + trimmedPath.trimStart('/')
+    val effectiveBase = if (normalizedPath.startsWith("/api/v1/", ignoreCase = true)) {
+        when {
+            cleanBase.endsWith("/compatible-mode/v1", ignoreCase = true) ->
+                cleanBase.dropLast("/compatible-mode/v1".length)
+            cleanBase.endsWith("/compatible-mode", ignoreCase = true) ->
+                cleanBase.dropLast("/compatible-mode".length)
+            else -> cleanBase
+        }
+    } else {
+        cleanBase
+    }
+    return effectiveBase.trimEnd('/') + normalizedPath
+}
+
+internal fun detectVideoProtocol(path: String): VideoProtocol {
+    val lower = path.trim().lowercase(java.util.Locale.ROOT)
+    return if (lower.contains("video-synthesis") || lower.contains("image2video")) {
+        VideoProtocol.DASHSCOPE_NATIVE
+    } else {
+        VideoProtocol.OPENAI_COMPAT
+    }
+}
+
+internal fun normalizeDashScopeVideoSize(size: String): String {
+    val trimmed = size.trim()
+    if (trimmed.isEmpty()) return ""
+    // DashScope 原生参数使用 * 分隔分辨率（如 1280*720），兼容用户/模型习惯传入的 1280x720
+    return if (Regex("""^\d+[xX]\d+$""").matches(trimmed)) {
+        trimmed.replace('x', '*').replace('X', '*')
+    } else {
+        trimmed
+    }
+}
+
+internal fun buildVideoSubmitPayload(
+    protocol: VideoProtocol,
+    prompt: String,
+    model: String,
+    size: String,
+    durationSeconds: Int?,
+    imageUrl: String
+): JsonObject = when (protocol) {
+    VideoProtocol.OPENAI_COMPAT -> buildJsonObject {
+        put("model", model)
+        put("prompt", prompt)
+        if (size.isNotBlank()) put("size", size)
+        if (durationSeconds != null && durationSeconds > 0) put("duration", durationSeconds)
+        if (imageUrl.isNotBlank()) put("image_url", imageUrl)
+    }
+    VideoProtocol.DASHSCOPE_NATIVE -> buildJsonObject {
+        put("model", model)
+        putJsonObject("input") {
+            put("prompt", prompt)
+            if (imageUrl.isNotBlank()) put("img_url", imageUrl)
+        }
+        val normalizedSize = normalizeDashScopeVideoSize(size)
+        val hasDuration = durationSeconds != null && durationSeconds > 0
+        if (normalizedSize.isNotBlank() || hasDuration) {
+            putJsonObject("parameters") {
+                if (normalizedSize.isNotBlank()) put("size", normalizedSize)
+                if (hasDuration) put("duration", durationSeconds!!)
+            }
+        }
+    }
+}
+
+internal fun summarizeVideoResponse(raw: String, maxChars: Int = 500): String =
+    com.mobileagent.util.redact(raw.trim().take(maxChars)).ifBlank { "(空响应)" }
+
 private val VIDEO_PENDING_STATUSES = setOf("queued", "pending", "processing", "in_progress", "running", "submitted")
 private val VIDEO_SUCCESS_STATUSES = setOf("success", "succeeded", "completed", "done")
 private val VIDEO_FAILURE_STATUSES = setOf("fail", "failure", "failed", "error", "cancelled", "canceled")
 
-private fun extractVideoTaskStatus(root: JsonObject): String =
-    ((root["status"] as? JsonPrimitive)?.contentOrNull
-        ?: (root["task_status"] as? JsonPrimitive)?.contentOrNull)
-        ?.trim()?.lowercase().orEmpty()
+internal fun extractVideoTaskId(root: JsonObject): String? {
+    val output = root["output"] as? JsonObject
+    return (root["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (root["task_id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (output?.get("task_id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (output?.get("id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+}
+
+internal fun extractVideoTaskStatus(root: JsonObject): String {
+    val output = root["output"] as? JsonObject
+    return ((root["status"] as? JsonPrimitive)?.contentOrNull
+        ?: (root["task_status"] as? JsonPrimitive)?.contentOrNull
+        ?: (output?.get("task_status") as? JsonPrimitive)?.contentOrNull
+        ?: (output?.get("status") as? JsonPrimitive)?.contentOrNull)
+        ?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+}
+
+private fun extractVideoFailureMessage(root: JsonObject, fallbackStatus: String): String {
+    val output = root["output"] as? JsonObject
+    return (root["error"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: ((root["error"] as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (output?.get("message") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (output?.get("code") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (root["message"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: fallbackStatus
+}
 
 /**
  * 解析异步视频任务轮询路径：
  * - [resultPath] 留空：沿用旧行为 `<resolvedPath>/<taskId>`；
- * - 含 `{id}` 占位：按模板替换为 `<taskId>`；
- * - 非空但不含 `{id}`：在末尾拼接 `/<taskId>`。
+ * - 含 `{id}` / `{task_id}` / `{taskId}` 占位：按模板替换为 `<taskId>`；
+ * - 非空但不含占位符：在末尾拼接 `/<taskId>`。
  */
 internal fun resolveVideoPollPath(resolvedPath: String, resultPath: String, taskId: String): String {
     val cleanId = taskId.trim()
@@ -802,6 +1031,8 @@ internal fun resolveVideoPollPath(resolvedPath: String, resultPath: String, task
     val encodedId = java.net.URLEncoder.encode(cleanId, "UTF-8").replace("+", "%20")
     val tpl = resultPath.trim()
     if (tpl.isEmpty()) return "${resolvedPath.trimEnd('/')}/$encodedId"
-    if (tpl.contains("{id}")) return tpl.replace("{id}", encodedId)
+    for (placeholder in listOf("{id}", "{task_id}", "{taskId}")) {
+        if (tpl.contains(placeholder)) return tpl.replace(placeholder, encodedId)
+    }
     return "${tpl.trimEnd('/')}/$encodedId"
 }

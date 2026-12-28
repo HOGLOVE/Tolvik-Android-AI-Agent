@@ -44,13 +44,13 @@ class RunScope(
      * 这是 [AgentRunner.run] 的 settings 形参同一个对象，不是之后再读的全局快照：
      * 会话覆盖与助手默认值都已在里面算好，工具据此取模型名才与本轮请求一致。
      */
-    val settings: AppSettings? = null,
+    settings: AppSettings? = null,
     /**
-     * run 启动瞬间的**全局**设置快照：P2 图像/翻译/OCR 的「供应商槽基准」从这里取，
-     * 保证运行中改全局图像供应商不影响本轮已启动的 run。P1 只加字段不填（恒为 null），
-     * 由 P2 在构造点显式赋值。
+     * run 启动瞬间的**全局**设置快照：P2 图像/翻译/OCR/视频 的「供应商槽基准」从这里取，
+     * 保证运行中从外部 UI 改全局设置不影响本轮已启动的 run；
+     * 若本轮内由 `settings` 工具主动修改了配置，则经 [updateSettingsFromGlobal] 热同步。
      */
-    val globalSettingsAtStart: AppSettings? = null,
+    globalSettingsAtStart: AppSettings? = null,
     /**
      * 本次 run 启动瞬间的记忆检索配置快照；null = 未提供（子代理或单测），取用时回退 fallback。
      *
@@ -72,6 +72,57 @@ class RunScope(
      */
     workspace: Workspace? = null
 ) {
+    /** 本次 run 生效设置；仅当本轮内由 `settings` 工具主动改配置时才经 [updateSettingsFromGlobal] 热同步。 */
+    @Volatile
+    var settings: AppSettings? = settings
+        private set
+
+    /** 本次 run 的全局设置基准；同上，仅由本轮内 `settings` 工具写成功后热同步。 */
+    @Volatile
+    var globalSettingsAtStart: AppSettings? = globalSettingsAtStart
+        private set
+
+    /**
+     * 本轮内 `settings` 工具改完持久化配置后热刷新当前 run 快照：
+     * - 无条件更新 [globalSettingsAtStart] 与 `providerConfigs`（让视频/生图/翻译/OCR 工具立即可见新端点与新模型）；
+     * - 对未做会话/助手覆盖的角色模型字段（videoModel / imageModel / translateModel / ocrModel）同步更新；
+     * - 若当前会话锁定了独立的聊天供应商（如 WorkBuddy），严格保留聊天槽位不被覆盖。
+     */
+    @Synchronized
+    fun updateSettingsFromGlobal(freshGlobal: AppSettings) {
+        val prevGlobal = globalSettingsAtStart
+        globalSettingsAtStart = freshGlobal
+        val cur = settings ?: return
+        val sameChatSlot = prevGlobal != null && cur.providerId == prevGlobal.providerId
+        val updatedVideo = if (prevGlobal == null || cur.videoModel == prevGlobal.videoModel) freshGlobal.videoModel else cur.videoModel
+        val updatedImage = if (prevGlobal == null || cur.imageModel == prevGlobal.imageModel) freshGlobal.imageModel else cur.imageModel
+        val updatedTranslate = if (prevGlobal == null || cur.translateModel == prevGlobal.translateModel) freshGlobal.translateModel else cur.translateModel
+        val updatedOcr = if (prevGlobal == null || cur.ocrModel == prevGlobal.ocrModel) freshGlobal.ocrModel else cur.ocrModel
+        settings = if (sameChatSlot) {
+            cur.copy(
+                providerId = freshGlobal.providerId,
+                apiKey = if (cur.apiKey == prevGlobal.apiKey) freshGlobal.apiKey else cur.apiKey,
+                baseUrl = if (cur.baseUrl == prevGlobal.baseUrl) freshGlobal.baseUrl else cur.baseUrl,
+                model = if (cur.model == prevGlobal.model) freshGlobal.model else cur.model,
+                apiPath = if (cur.apiPath == prevGlobal.apiPath) freshGlobal.apiPath else cur.apiPath,
+                extraHeaders = if (cur.extraHeaders == prevGlobal.extraHeaders) freshGlobal.extraHeaders else cur.extraHeaders,
+                providerConfigs = freshGlobal.providerConfigs,
+                videoModel = updatedVideo,
+                imageModel = updatedImage,
+                translateModel = updatedTranslate,
+                ocrModel = updatedOcr
+            )
+        } else {
+            cur.copy(
+                providerConfigs = freshGlobal.providerConfigs,
+                videoModel = updatedVideo,
+                imageModel = updatedImage,
+                translateModel = updatedTranslate,
+                ocrModel = updatedOcr
+            )
+        }
+    }
+
     /** 本次 run 绑定的工作区；仅当本轮内主动调用 `workspace(action=switch)` 时才经 [updateWorkspace] 更新。 */
     @Volatile
     var workspace: Workspace? = workspace

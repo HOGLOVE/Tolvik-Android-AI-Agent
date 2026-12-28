@@ -92,6 +92,17 @@ class ChatParamPolicyTest {
     }
 
     @Test
+    fun `带日期或预览尾标的 DeepSeek Flash 型号正常命中家族规则并排除代理名`() {
+        assertEquals("none", reasoningEffortFor("deepseek-v4.1-flash-1214", "none"))
+        assertEquals("high", reasoningEffortFor("deepseek-v4.1-flash-1214", "medium"))
+        assertEquals("max", reasoningEffortFor("deepseek-v4.1-flash-20261117", "max"))
+        assertEquals("none", reasoningEffortFor("deepseek-v4.1-flash-preview", "none"))
+        assertTrue(requiresReasoningReplay("https://api.deepseek.com/v1", "deepseek-v4.1-flash-1214"))
+        assertFalse(requiresReasoningReplay("https://api.deepseek.com/v1", "deepseek-flash-proxy"))
+        assertFalse(requiresReasoningReplay("https://api.deepseek.com/v1", "my-deepseek-flash-proxy"))
+    }
+
+    @Test
     fun `400 且点名采样参数时触发降级`() {
         assertTrue(shouldStripParams("HTTP 400: invalid temperature: only 1 is allowed for this model"))
         assertTrue(shouldStripParams("400 Bad Request: unsupported reasoning_effort value"))

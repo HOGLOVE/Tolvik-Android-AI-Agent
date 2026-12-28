@@ -256,6 +256,26 @@ internal class ApiKeyPoolClient(
         it.generateVideo(prompt, model, size, durationSeconds, path, resultPath, imageUrl)
     }
 
+    override fun submitVideoTask(
+        prompt: String,
+        model: String,
+        size: String,
+        durationSeconds: Int?,
+        path: String,
+        imageUrl: String
+    ): VideoSubmitResult = withKeyLease {
+        it.submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl)
+    }
+
+    override fun pollVideoTask(
+        taskId: String,
+        path: String,
+        resultPath: String,
+        maxWaitMs: Long
+    ): VideoPollResult = withKeyLease {
+        it.pollVideoTask(taskId, path, resultPath, maxWaitMs)
+    }
+
     /**
      * 同步旁路调用统一租 Key。仅对结构化 HTTP 401/403/429 拒绝换 Key；
      * 网络错误、5xx、图片下载错误不自动重放，避免重复计费或重复生成。

@@ -20,8 +20,8 @@ android {
         // W^X 豁免来执行私有目录里的 proot/rootfs 二进制。升到 29+ 会让 Linux 环境
         // 整体失效（见 docs/RELEASE-BUILD.md「targetSdk 决策」）。升级路径与前置改造已记录。
         targetSdk = 28
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         // 仪器测试（Keystore 真机验证）用；不影响 assemble / 单测
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -28,7 +28,13 @@ private val LOCKED_TEMPERATURE_FAMILIES = listOf(listOf("kimi", "k3"))
  */
 private fun isDeepSeekFlashFamily(model: String): Boolean {
     val tokens = modelTokens(model)
-    return tokens.firstOrNull() == "deepseek" && tokens.lastOrNull() == "flash"
+    if (tokens.firstOrNull() != "deepseek") return false
+    val flashIdx = tokens.indexOf("flash")
+    if (flashIdx < 1) return false
+    val trailing = tokens.subList(flashIdx + 1, tokens.size)
+    return trailing.all { t ->
+        t.all(Char::isDigit) || t == "preview" || t == "latest" || t == "exp" || t == "beta"
+    }
 }
 
 /**

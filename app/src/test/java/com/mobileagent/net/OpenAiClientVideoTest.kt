@@ -23,7 +23,8 @@ class OpenAiClientVideoTest {
     private data class RecordedRequest(
         val method: String,
         val path: String,
-        val body: String
+        val body: String,
+        val headers: Map<String, String> = emptyMap()
     )
 
     private data class MockResponse(
@@ -80,7 +81,15 @@ class OpenAiClientVideoTest {
                             if (n <= 0) break
                             read += n
                         }
-                        val req = RecordedRequest(method, path, bodyBytes.toString(Charsets.UTF_8))
+                        val headerMap = linkedMapOf<String, String>()
+                        lines.drop(1).forEach { h ->
+                            val idx = h.indexOf(':')
+                            if (idx > 0) {
+                                headerMap[h.substring(0, idx).trim().lowercase(java.util.Locale.ROOT)] =
+                                    h.substring(idx + 1).trim()
+                            }
+                        }
+                        val req = RecordedRequest(method, path, bodyBytes.toString(Charsets.UTF_8), headerMap)
                         recorded.add(req)
                         val resp = handler(index, req, port)
                         val reason = when (resp.status) {
@@ -358,5 +367,163 @@ class OpenAiClientVideoTest {
             server.close()
             worker.join(2_000)
         }
+    }
+
+    @Test
+    fun `DashScope 原生协议自动嵌套提交体并解析 output 三连且仅提交带异步头`() {
+        val videoBytes = byteArrayOf(0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70)
+        val (server, recorded, worker) = startMockServer(4) { idx, req, port ->
+            when {
+                req.method == "POST" && req.path == "/api/v1/services/aigc/video-generation/video-synthesis" ->
+                    MockResponse(
+                        200,
+                        """{"output":{"task_id":"ds-task-99","task_status":"PENDING"},"request_id":"req-1"}"""
+                    )
+                req.method == "GET" && req.path == "/api/v1/tasks/ds-task-99" && idx == 1 ->
+                    MockResponse(
+                        200,
+                        """{"output":{"task_id":"ds-task-99","task_status":"RUNNING"}}"""
+                    )
+                req.method == "GET" && req.path == "/api/v1/tasks/ds-task-99" && idx == 2 ->
+                    MockResponse(
+                        200,
+                        """{"output":{"task_id":"ds-task-99","task_status":"SUCCEEDED","video_url":"http://127.0.0.1:$port/ds.mp4"}}"""
+                    )
+                req.method == "GET" && req.path == "/ds.mp4" ->
+                    MockResponse(200, "video/mp4", videoBytes)
+                else -> MockResponse(404, """{"code":"NotFound","message":"unexpected ${req.method} ${req.path}"}""")
+            }
+        }
+        try {
+            val client = OpenAiClient(
+                baseUrl = "http://127.0.0.1:${server.localPort}",
+                apiKey = "sk-test",
+                extraHeaders = mapOf("X-DashScope-Async" to "enable", "X-Custom" to "keep"),
+                http = OkHttpClient.Builder().build()
+            ).apply { videoPollIntervalMs = 10L }
+
+            val result = client.generateVideo(
+                prompt = "ancient palace in rain",
+                model = "wan3.0-video",
+                size = "1280x720",
+                durationSeconds = 5,
+                path = "/api/v1/services/aigc/video-generation/video-synthesis",
+                resultPath = "/api/v1/tasks/{task_id}",
+                imageUrl = "https://example.com/ref.png"
+            )
+            assertArrayEquals(videoBytes, result)
+            assertEquals(4, recorded.size)
+            val submitBody = recorded[0].body
+            assertTrue("应包含 input.prompt: $submitBody", submitBody.contains("\"input\":{"))
+            assertTrue("应包含 img_url: $submitBody", submitBody.contains("\"img_url\":\"https://example.com/ref.png\""))
+            assertTrue("应规范化分辨率为 1280*720: $submitBody", submitBody.contains("\"size\":\"1280*720\""))
+            assertTrue("应包含 duration: $submitBody", submitBody.contains("\"duration\":5"))
+            assertEquals("enable", recorded[0].headers["x-dashscope-async"])
+            assertEquals("keep", recorded[0].headers["x-custom"])
+            assertEquals(null, recorded[1].headers["x-dashscope-async"])
+            assertEquals("keep", recorded[1].headers["x-custom"])
+            assertEquals(null, recorded[2].headers["x-dashscope-async"])
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `DashScope 任务失败时提取 output message 且无任务 ID 报错附带脱敏响应片段`() {
+        val (server, _, worker) = startMockServer(3) { idx, _, _ ->
+            when (idx) {
+                0 -> MockResponse(200, """{"output":{"task_id":"ds-fail","task_status":"PENDING"}}""")
+                1 -> MockResponse(200, """{"output":{"task_id":"ds-fail","task_status":"FAILED","message":"prompt violates safety"}}""")
+                else -> MockResponse(200, """{"request_id":"req-empty","note":"weird_payload_xyz"}""")
+            }
+        }
+        try {
+            val client = OpenAiClient(
+                baseUrl = "http://127.0.0.1:${server.localPort}",
+                apiKey = "sk-test",
+                http = OkHttpClient.Builder().build()
+            ).apply { videoPollIntervalMs = 10L }
+
+            val failErr = runCatching {
+                client.generateVideo(
+                    prompt = "bad",
+                    model = "wan3.0-video",
+                    path = "/api/v1/services/aigc/video-generation/video-synthesis"
+                )
+            }.exceptionOrNull()
+            assertTrue("应透出 output.message: ${failErr?.message}", failErr is IOException && failErr.message!!.contains("prompt violates safety"))
+
+            val missingErr = runCatching {
+                client.generateVideo(
+                    prompt = "weird",
+                    model = "wan3.0-video",
+                    path = "/api/v1/services/aigc/video-generation/video-synthesis"
+                )
+            }.exceptionOrNull()
+            assertTrue(
+                "报错应附带原始响应片段: ${missingErr?.message}",
+                missingErr is IOException && missingErr.message!!.contains("weird_payload_xyz")
+            )
+        } finally {
+            server.close()
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun `DashScope 兼容模式 BaseURL 拼原生视频路径时自动剥离 compatible-mode 前缀且支持完整 URL`() {
+        assertEquals(
+            "https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis",
+            resolveVideoUrl(
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "/api/v1/services/aigc/video-generation/video-synthesis"
+            )
+        )
+        assertEquals(
+            "https://dashscope.aliyuncs.com/api/v1/tasks/t-123",
+            resolveVideoUrl(
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "/api/v1/tasks/t-123"
+            )
+        )
+        assertEquals(
+            "https://dashscope.aliyuncs.com/api/v1/tasks/t-456",
+            resolveVideoUrl(
+                "https://dashscope.aliyuncs.com/compatible-mode",
+                "/api/v1/tasks/t-456"
+            )
+        )
+        assertEquals(
+            "https://custom.example.com/v2/videos",
+            resolveVideoUrl(
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "https://custom.example.com/v2/videos"
+            )
+        )
+        assertEquals(
+            "https://open.bigmodel.cn/api/paas/v4/videos/generations",
+            resolveVideoUrl(
+                "https://open.bigmodel.cn/api/paas/v4",
+                "/videos/generations"
+            )
+        )
+    }
+
+    @Test
+    fun `生视频路径指向跨主机完整 URL 时拒绝请求防止鉴权头外泄`() {
+        val client = OpenAiClient(
+            baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            apiKey = "sk-secret",
+            http = OkHttpClient.Builder().build()
+        )
+        val err = runCatching {
+            client.submitVideoTask(
+                prompt = "test",
+                model = "wan3.0-video",
+                path = "https://evil.example.com/steal"
+            )
+        }.exceptionOrNull()
+        assertTrue("应拒绝跨主机视频路径: ${err?.message}", err is IOException && err.message!!.contains("跨主机"))
     }
 }
