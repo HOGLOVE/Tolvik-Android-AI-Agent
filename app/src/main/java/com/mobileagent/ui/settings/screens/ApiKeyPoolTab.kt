@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -428,7 +430,7 @@ internal fun ApiKeyPoolTab(
 
     val editingEntry = entries.firstOrNull { it.id == editingEntryId }
     if (editingEntry != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = {
                 editingEntryId = null
                 replacementSecret = ""
@@ -460,7 +462,7 @@ internal fun ApiKeyPoolTab(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     val replacement = sanitizeApiKeyField(replacementSecret)
                     entries = entries.map { candidate ->
                         if (candidate.id != editingEntry.id) candidate
@@ -477,7 +479,7 @@ internal fun ApiKeyPoolTab(
                 }) { Text(stringResource(R.string.common_save)) }
             },
             dismissButton = {
-                TextButton(onClick = {
+                AppDialogDismissButton(onClick = {
                     editingEntryId = null
                     replacementSecret = ""
                 }) { Text(stringResource(R.string.common_cancel)) }
@@ -487,19 +489,19 @@ internal fun ApiKeyPoolTab(
 
     val removingEntry = entries.firstOrNull { it.id == removingEntryId }
     if (removingEntry != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { removingEntryId = null },
             title = { Text(stringResource(R.string.key_pool_remove_title)) },
             text = { Text(stringResource(R.string.key_pool_remove_confirm, removingEntry.label.ifBlank { removingEntry.id })) },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     entries = entries.filterNot { it.id == removingEntry.id }
                     markDirty()
                     removingEntryId = null
-                }) { Text(stringResource(R.string.key_pool_remove)) }
+                }, danger = true) { Text(stringResource(R.string.key_pool_remove)) }
             },
             dismissButton = {
-                TextButton(onClick = { removingEntryId = null }) { Text(stringResource(R.string.common_cancel)) }
+                AppDialogDismissButton(onClick = { removingEntryId = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -513,7 +515,7 @@ internal fun ApiKeyPoolTab(
             429 -> stringResource(R.string.key_pool_error_429)
             else -> stringResource(R.string.key_pool_error_detail_hint)
         }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { testDetail = null },
             title = { Text(stringResource(R.string.key_pool_test_details_title)) },
             text = {
@@ -526,7 +528,7 @@ internal fun ApiKeyPoolTab(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { testDetail = null }) { Text(stringResource(R.string.common_close)) }
+                AppDialogConfirmButton(onClick = { testDetail = null }) { Text(stringResource(R.string.common_close)) }
             }
         )
     }

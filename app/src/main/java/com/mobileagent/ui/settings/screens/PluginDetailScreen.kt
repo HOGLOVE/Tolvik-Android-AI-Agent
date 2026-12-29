@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -449,17 +451,17 @@ fun PluginDetailScreen(
             }
 
             if (showTrustDialog) {
-                AlertDialog(
+                AppAlertDialog(
                     onDismissRequest = { showTrustDialog = false },
                     title = { Text(stringResource(R.string.ext_trust_dialog_title)) },
                     text = { Text(stringResource(R.string.ext_trust_dialog_message, manifest.name)) },
                     confirmButton = {
-                        TextButton(onClick = { onTrust(plugin); showTrustDialog = false }) {
+                        AppDialogConfirmButton(onClick = { onTrust(plugin); showTrustDialog = false }) {
                             Text(stringResource(R.string.ext_trust_and_enable))
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showTrustDialog = false }) {
+                        AppDialogDismissButton(onClick = { showTrustDialog = false }) {
                             Text(stringResource(R.string.common_cancel))
                         }
                     }
@@ -467,20 +469,19 @@ fun PluginDetailScreen(
             }
 
             if (showRevokeDialog) {
-                AlertDialog(
+                AppAlertDialog(
                     onDismissRequest = { showRevokeDialog = false },
                     title = { Text(stringResource(R.string.ext_plugin_revoke_trust_title, manifest.name)) },
                     text = { Text(stringResource(R.string.ext_plugin_revoke_trust_message)) },
                     confirmButton = {
-                        TextButton(onClick = { onRevokeTrust(plugin); showRevokeDialog = false }) {
+                        AppDialogConfirmButton(onClick = { onRevokeTrust(plugin); showRevokeDialog = false }, danger = true) {
                             Text(
-                                text = stringResource(R.string.ext_plugin_revoke_trust),
-                                color = MaterialTheme.colorScheme.error
+                                text = stringResource(R.string.ext_plugin_revoke_trust)
                             )
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showRevokeDialog = false }) {
+                        AppDialogDismissButton(onClick = { showRevokeDialog = false }) {
                             Text(stringResource(R.string.common_cancel))
                         }
                     }
@@ -493,25 +494,23 @@ fun PluginDetailScreen(
                     if (isCurrentProvider) append("\n\n").append(stringResource(R.string.ext_plugin_delete_impact_provider))
                     if (isPreferredWeb) append("\n\n").append(stringResource(R.string.ext_plugin_delete_impact_web))
                 }
-                AlertDialog(
+                AppAlertDialog(
                     onDismissRequest = { showUninstallDialog = false },
                     title = { Text(stringResource(R.string.ext_plugin_delete_title, manifest.name)) },
                     text = { Text(msg) },
                     confirmButton = {
-                        TextButton(
+                        AppDialogConfirmButton(
                             onClick = {
                                 showUninstallDialog = false
                                 onDelete(manifest.id)
-                            }
-                        ) {
+                            }, danger = true) {
                             Text(
-                                text = stringResource(R.string.ext_plugin_uninstall),
-                                color = MaterialTheme.colorScheme.error
+                                text = stringResource(R.string.ext_plugin_uninstall)
                             )
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showUninstallDialog = false }) {
+                        AppDialogDismissButton(onClick = { showUninstallDialog = false }) {
                             Text(stringResource(R.string.common_cancel))
                         }
                     }
@@ -532,7 +531,7 @@ fun PluginDetailScreen(
             val activePreviewTitle = previewTitle
             val activePreviewBody = previewBody
             if (activePreviewTitle != null && activePreviewBody != null) {
-                AlertDialog(
+                AppAlertDialog(
                     onDismissRequest = { previewTitle = null; previewBody = null },
                     title = {
                         Text(
@@ -556,7 +555,7 @@ fun PluginDetailScreen(
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = { previewTitle = null; previewBody = null }) {
+                        AppDialogConfirmButton(onClick = { previewTitle = null; previewBody = null }) {
                             Text(stringResource(R.string.common_close))
                         }
                     }

@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -380,9 +381,11 @@ open class OpenAiClient(
         durationSeconds: Int? = null,
         path: String = "/videos/generations",
         resultPath: String = "",
-        imageUrl: String = ""
+        imageUrl: String = "",
+        resolution: String = "",
+        ratio: String = ""
     ): ByteArray {
-        return when (val submitted = submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl)) {
+        return when (val submitted = submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl, resolution, ratio)) {
             is VideoSubmitResult.Immediate -> submitted.bytes
             is VideoSubmitResult.Pending -> {
                 when (val polled = pollVideoTask(submitted.taskId, path, resultPath, VIDEO_DEFAULT_POLL_TIMEOUT_MS)) {
@@ -401,11 +404,13 @@ open class OpenAiClient(
         size: String = "",
         durationSeconds: Int? = null,
         path: String = "/videos/generations",
-        imageUrl: String = ""
+        imageUrl: String = "",
+        resolution: String = "",
+        ratio: String = ""
     ): VideoSubmitResult {
         val resolvedPath = path.trim().trimEnd('/').ifBlank { "/videos/generations" }
         val protocol = detectVideoProtocol(resolvedPath)
-        val payload = buildVideoSubmitPayload(protocol, prompt, model, size, durationSeconds, imageUrl)
+        val payload = buildVideoSubmitPayload(protocol, prompt, model, size, durationSeconds, imageUrl, resolution, ratio)
         val submitHeaders = if (protocol == VideoProtocol.DASHSCOPE_NATIVE) {
             mapOf(DASHSCOPE_ASYNC_HEADER to "enable")
         } else {
@@ -948,33 +953,211 @@ internal fun normalizeDashScopeVideoSize(size: String): String {
     }
 }
 
+internal enum class DashScopeVideoSchema {
+    /** Wan 3.0 / Wan 2.7 T2V/R2V：input.media=[{type:"first_frame",url}] + parameters.resolution/ratio/duration */
+    MEDIA_V2_RESOLUTION_RATIO,
+    /** Wan 2.7 I2V：input.media=[{type:"first_frame",url}] + parameters.resolution/duration（画幅跟随首帧，不传 ratio） */
+    MEDIA_V2_RESOLUTION_ONLY,
+    /** 旧版 DashScope I2V（wanx2.1/wan2.2/wan2.5/wan2.6-i2v）：input.img_url + parameters.resolution/duration */
+    LEGACY_I2V_RESOLUTION,
+    /** 旧版 DashScope T2V/R2V（wan2.5/2.6-t2v/r2v 等）：input.img_url + parameters.size/duration */
+    LEGACY_SIZE
+}
+
+internal fun detectDashScopeVideoSchema(model: String): DashScopeVideoSchema {
+    val lower = model.trim().substringAfterLast('/').lowercase(java.util.Locale.ROOT)
+    return when {
+        lower.startsWith("wan2.7-i2v") || lower.startsWith("wan2.7_i2v") ->
+            DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY
+        lower.startsWith("wan3.") || lower.startsWith("wan3-") ||
+            lower.startsWith("wan2.7") || lower.startsWith("happywan") ->
+            DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO
+        lower.contains("-i2v") || lower.contains("_i2v") ->
+            DashScopeVideoSchema.LEGACY_I2V_RESOLUTION
+        else -> DashScopeVideoSchema.LEGACY_SIZE
+    }
+}
+
+internal data class DashScopeResolutionSpec(
+    val resolution: String = "",
+    val ratio: String = ""
+)
+
+private val DASHSCOPE_RATIO_OPTIONS = listOf(
+    "21:9" to (21.0 / 9.0),
+    "16:9" to (16.0 / 9.0),
+    "4:3" to (4.0 / 3.0),
+    "1:1" to 1.0,
+    "3:4" to (3.0 / 4.0),
+    "9:16" to (9.0 / 16.0)
+)
+private val DASHSCOPE_VALID_RATIOS = setOf("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16")
+private val DASHSCOPE_TIER_REGEX = Regex("""^(480|720|1080)[pP]$|^4[kK]$""")
+private val DASHSCOPE_WH_REGEX = Regex("""^(\d+)[xX*](\d+)$""")
+
+/**
+ * 将 `size`（如 `720*1280`、`1280x720`、`720P`、`9:16`）与显式 `resolution` / `ratio`
+ * 规范化为 DashScope Wan3.0/Wan2.7 的 `parameters.resolution` 与 `parameters.ratio`。
+ */
+internal fun parseDashScopeResolutionAndRatio(
+    size: String,
+    explicitResolution: String = "",
+    explicitRatio: String = ""
+): DashScopeResolutionSpec {
+    var res = explicitResolution.trim().let {
+        if (DASHSCOPE_TIER_REGEX.matches(it)) it.uppercase(java.util.Locale.ROOT) else ""
+    }
+    var rat = explicitRatio.trim().lowercase(java.util.Locale.ROOT).let {
+        if (it in DASHSCOPE_VALID_RATIOS) it else ""
+    }
+    val trimmedSize = size.trim()
+    if (trimmedSize.isNotEmpty()) {
+        val whMatch = DASHSCOPE_WH_REGEX.matchEntire(trimmedSize)
+        when {
+            DASHSCOPE_TIER_REGEX.matches(trimmedSize) -> {
+                if (res.isEmpty()) res = trimmedSize.uppercase(java.util.Locale.ROOT)
+            }
+            trimmedSize.lowercase(java.util.Locale.ROOT) in DASHSCOPE_VALID_RATIOS -> {
+                if (rat.isEmpty()) rat = trimmedSize.lowercase(java.util.Locale.ROOT)
+            }
+            whMatch != null -> {
+                val w = whMatch.groupValues[1].toLongOrNull() ?: 0L
+                val h = whMatch.groupValues[2].toLongOrNull() ?: 0L
+                if (w > 0L && h > 0L) {
+                    if (res.isEmpty()) {
+                        val pixels = w.toDouble() * h.toDouble()
+                        res = when {
+                            pixels <= 450_000.0 -> "480P"
+                            pixels <= 1_200_000.0 -> "720P"
+                            else -> "1080P"
+                        }
+                    }
+                    if (rat.isEmpty()) {
+                        val target = w.toDouble() / h.toDouble()
+                        rat = DASHSCOPE_RATIO_OPTIONS.minBy { (_, r) -> kotlin.math.abs(r - target) }.first
+                    }
+                }
+            }
+        }
+    }
+    return DashScopeResolutionSpec(resolution = res, ratio = rat)
+}
+
+/** 当只传了 resolution/ratio 而未传具体 WxH size 时，按标准档位合成通用尺寸（用于 OpenAI/智谱与旧版 DashScope T2V）。 */
+internal fun synthesizeSizeFromResolutionAndRatio(
+    resolution: String,
+    ratio: String,
+    separator: Char = 'x'
+): String {
+    val tier = resolution.trim().uppercase(java.util.Locale.ROOT)
+    val rat = ratio.trim().lowercase(java.util.Locale.ROOT)
+    if (tier.isEmpty() && rat.isEmpty()) return ""
+    val effectiveTier = tier.ifEmpty { "720P" }
+    val effectiveRatio = if (rat.isEmpty() || rat == "adaptive") "16:9" else rat
+    val dims: Pair<Int, Int>? = when (effectiveTier) {
+        "480P" -> when (effectiveRatio) {
+            "9:16" -> 480 to 832
+            "1:1" -> 624 to 624
+            "4:3" -> 720 to 544
+            "3:4" -> 544 to 720
+            "21:9" -> 960 to 416
+            else -> 832 to 480
+        }
+        "720P" -> when (effectiveRatio) {
+            "9:16" -> 720 to 1280
+            "1:1" -> 960 to 960
+            "4:3" -> 1088 to 832
+            "3:4" -> 832 to 1088
+            "21:9" -> 1680 to 720
+            else -> 1280 to 720
+        }
+        "1080P" -> when (effectiveRatio) {
+            "9:16" -> 1080 to 1920
+            "1:1" -> 1440 to 1440
+            "4:3" -> 1632 to 1248
+            "3:4" -> 1248 to 1632
+            "21:9" -> 2520 to 1080
+            else -> 1920 to 1080
+        }
+        else -> null
+    }
+    return dims?.let { (w, h) -> "$w$separator$h" }.orEmpty()
+}
+
 internal fun buildVideoSubmitPayload(
     protocol: VideoProtocol,
     prompt: String,
     model: String,
     size: String,
     durationSeconds: Int?,
-    imageUrl: String
+    imageUrl: String,
+    resolution: String = "",
+    ratio: String = ""
 ): JsonObject = when (protocol) {
     VideoProtocol.OPENAI_COMPAT -> buildJsonObject {
         put("model", model)
         put("prompt", prompt)
-        if (size.isNotBlank()) put("size", size)
+        val effectiveSize = size.trim().ifBlank {
+            synthesizeSizeFromResolutionAndRatio(resolution, ratio, separator = 'x')
+        }
+        if (effectiveSize.isNotBlank()) put("size", effectiveSize)
         if (durationSeconds != null && durationSeconds > 0) put("duration", durationSeconds)
         if (imageUrl.isNotBlank()) put("image_url", imageUrl)
     }
-    VideoProtocol.DASHSCOPE_NATIVE -> buildJsonObject {
-        put("model", model)
-        putJsonObject("input") {
-            put("prompt", prompt)
-            if (imageUrl.isNotBlank()) put("img_url", imageUrl)
-        }
-        val normalizedSize = normalizeDashScopeVideoSize(size)
+    VideoProtocol.DASHSCOPE_NATIVE -> {
+        val schema = detectDashScopeVideoSchema(model)
         val hasDuration = durationSeconds != null && durationSeconds > 0
-        if (normalizedSize.isNotBlank() || hasDuration) {
-            putJsonObject("parameters") {
-                if (normalizedSize.isNotBlank()) put("size", normalizedSize)
-                if (hasDuration) put("duration", durationSeconds!!)
+        val useMediaV2 = schema == DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO ||
+            schema == DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY
+        buildJsonObject {
+            put("model", model)
+            putJsonObject("input") {
+                put("prompt", prompt)
+                if (imageUrl.isNotBlank()) {
+                    if (useMediaV2) {
+                        putJsonArray("media") {
+                            add(buildJsonObject {
+                                put("type", "first_frame")
+                                put("url", imageUrl)
+                            })
+                        }
+                    } else {
+                        put("img_url", imageUrl)
+                    }
+                }
+            }
+            when (schema) {
+                DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO -> {
+                    val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
+                    if (spec.resolution.isNotBlank() || spec.ratio.isNotBlank() || hasDuration) {
+                        putJsonObject("parameters") {
+                            if (spec.resolution.isNotBlank()) put("resolution", spec.resolution)
+                            if (spec.ratio.isNotBlank()) put("ratio", spec.ratio)
+                            if (hasDuration) put("duration", durationSeconds!!)
+                        }
+                    }
+                }
+                DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY,
+                DashScopeVideoSchema.LEGACY_I2V_RESOLUTION -> {
+                    val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
+                    if (spec.resolution.isNotBlank() || hasDuration) {
+                        putJsonObject("parameters") {
+                            if (spec.resolution.isNotBlank()) put("resolution", spec.resolution)
+                            if (hasDuration) put("duration", durationSeconds!!)
+                        }
+                    }
+                }
+                DashScopeVideoSchema.LEGACY_SIZE -> {
+                    val normalizedSize = normalizeDashScopeVideoSize(size).ifBlank {
+                        synthesizeSizeFromResolutionAndRatio(resolution, ratio, separator = '*')
+                    }
+                    if (normalizedSize.isNotBlank() || hasDuration) {
+                        putJsonObject("parameters") {
+                            if (normalizedSize.isNotBlank()) put("size", normalizedSize)
+                            if (hasDuration) put("duration", durationSeconds!!)
+                        }
+                    }
+                }
             }
         }
     }

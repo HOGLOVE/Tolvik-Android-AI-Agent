@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -540,7 +542,7 @@ private fun RecallPresetGroup(
     }
 
     if (naming) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { naming = false },
             title = { Text(stringResource(R.string.recall_presets_save)) },
             text = {
@@ -552,7 +554,7 @@ private fun RecallPresetGroup(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     enabled = newName.isNotBlank(),
                     onClick = {
                         onSavePreset(newName.trim())
@@ -562,7 +564,7 @@ private fun RecallPresetGroup(
                 ) { Text(stringResource(R.string.provider_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { naming = false }) {
+                AppDialogDismissButton(onClick = { naming = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -570,20 +572,19 @@ private fun RecallPresetGroup(
     }
 
     pendingDelete?.let { target ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.recall_presets_delete_title)) },
             text = { Text(stringResource(R.string.recall_presets_delete_msg, target.name)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         onDeletePreset(target)
                         pendingDelete = null
-                    }
-                ) { Text(stringResource(R.string.common_delete)) }
+                    }, danger = true) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                AppDialogDismissButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

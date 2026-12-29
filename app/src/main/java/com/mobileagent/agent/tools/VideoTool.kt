@@ -68,7 +68,15 @@ class VideoTool(
         }
         putJsonObject("size") {
             put("type", "string")
-            put("description", "分辨率或比例，如 1280x720、1280*720、16:9；若供应商拒绝可留空用默认")
+            put("description", "分辨率或比例，如 720x1280、1280x720、720P；Wan3.0/Wan2.7 会自动拆分为 resolution 档位与 ratio 画幅；若供应商拒绝可留空用默认")
+        }
+        putJsonObject("resolution") {
+            put("type", "string")
+            put("description", "可选清晰度档位（DashScope Wan3.0/Wan2.7/I2V 适用）：480P、720P、1080P")
+        }
+        putJsonObject("ratio") {
+            put("type", "string")
+            put("description", "可选画幅比例（DashScope Wan3.0/Wan2.7 适用）：9:16、16:9、3:4、4:3、1:1、21:9、adaptive")
         }
         putJsonObject("duration") {
             put("type", "integer")
@@ -99,6 +107,8 @@ class VideoTool(
             return@withContext ToolResult.error("generate_video 需要 prompt（或传 task_id 续查已有任务）")
         }
         val size = args.stringArg("size").trim()
+        val resolution = args.stringArg("resolution").trim()
+        val ratio = args.stringArg("ratio").trim()
         val duration = (args["duration"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
         val rawImageUrl = args.stringArg("image_url").trim()
         val wait = (args["wait"] as? JsonPrimitive)?.booleanOrNull ?: true
@@ -169,7 +179,9 @@ class VideoTool(
                     size = size,
                     duration = duration,
                     videoPath = videoPath,
-                    resolvedImageUrl = resolvedImageUrl
+                    resolvedImageUrl = resolvedImageUrl,
+                    resolution = resolution,
+                    ratio = ratio
                 )
                 when (submitted) {
                     is VideoSubmitResult.Immediate -> VideoPollResult.Completed(submitted.bytes)
@@ -247,26 +259,29 @@ internal fun submitWithParamFallback(
     size: String,
     duration: Int?,
     videoPath: String,
-    resolvedImageUrl: String
+    resolvedImageUrl: String,
+    resolution: String = "",
+    ratio: String = ""
 ): VideoSubmitResult {
+    val hasVisualSpec = size.isNotBlank() || resolution.isNotBlank() || ratio.isNotBlank()
     try {
-        return client.submitVideoTask(prompt, model, size, duration, videoPath, resolvedImageUrl)
+        return client.submitVideoTask(prompt, model, size, duration, videoPath, resolvedImageUrl, resolution, ratio)
     } catch (e: Throwable) {
-        if (size.isNotBlank() && (isVideoSizeRejectedError(e) || isVideoParamRejectedError(e))) {
-            AppLog.info("video", "size=$size 被供应商拒绝，去掉 size 重试一次：${e.message}")
+        if (hasVisualSpec && (isVideoSizeRejectedError(e) || isVideoParamRejectedError(e))) {
+            AppLog.info("video", "分辨率/画幅参数(size=$size, resolution=$resolution, ratio=$ratio)被供应商拒绝，去掉后重试一次：${e.message}")
             try {
-                return client.submitVideoTask(prompt, model, "", duration, videoPath, resolvedImageUrl)
+                return client.submitVideoTask(prompt, model, "", duration, videoPath, resolvedImageUrl, "", "")
             } catch (e2: Throwable) {
                 if (duration != null && isVideoParamRejectedError(e2)) {
-                    AppLog.info("video", "duration=$duration 仍被供应商拒绝，同时去掉 size+duration 重试：${e2.message}")
-                    return client.submitVideoTask(prompt, model, "", null, videoPath, resolvedImageUrl)
+                    AppLog.info("video", "duration=$duration 仍被供应商拒绝，同时去掉分辨率与 duration 重试：${e2.message}")
+                    return client.submitVideoTask(prompt, model, "", null, videoPath, resolvedImageUrl, "", "")
                 }
                 throw e2
             }
         }
         if (duration != null && isVideoParamRejectedError(e)) {
             AppLog.info("video", "duration=$duration 被供应商拒绝，去掉 duration 重试一次：${e.message}")
-            return client.submitVideoTask(prompt, model, size, null, videoPath, resolvedImageUrl)
+            return client.submitVideoTask(prompt, model, size, null, videoPath, resolvedImageUrl, resolution, ratio)
         }
         throw e
     }
@@ -313,7 +328,7 @@ internal const val VIDEO_MODEL_NOT_CONFIGURED =
 
 internal const val VIDEO_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 internal const val VIDEO_IMAGE_COMPRESS_THRESHOLD_BYTES = 1024 * 1024
-internal const val VIDEO_IMAGE_MAX_EDGE = 1024
+internal const val VIDEO_IMAGE_MAX_EDGE = 1280
 
 internal fun chooseVideoModelSettings(run: AppSettings, base: AppSettings): RoleModelChoice {
     val modelRaw = run.videoModel.ifBlank { base.videoModel }.trim()
@@ -354,6 +369,8 @@ internal fun isVideoSizeRejectedError(error: Throwable): Boolean {
     if (httpErr.statusCode !in 400..499) return false
     val msg = httpErr.message.orEmpty()
     return msg.contains("size", ignoreCase = true) ||
+        msg.contains("resolution", ignoreCase = true) ||
+        msg.contains("ratio", ignoreCase = true) ||
         msg.contains("尺寸") ||
         msg.contains("分辨率")
 }

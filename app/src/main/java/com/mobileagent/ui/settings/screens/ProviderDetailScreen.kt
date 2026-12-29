@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -715,7 +717,7 @@ private fun AdvancedTab(
 @Composable
 internal fun AddModelDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.prov_add_model)) },
         text = {
@@ -727,9 +729,9 @@ internal fun AddModelDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) 
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.provider_add_confirm)) }
+            AppDialogConfirmButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.provider_add_confirm)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 

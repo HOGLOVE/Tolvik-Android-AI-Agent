@@ -44,7 +44,9 @@ class VideoToolEnhancedTest {
             size: String,
             durationSeconds: Int?,
             path: String,
-            imageUrl: String
+            imageUrl: String,
+            resolution: String,
+            ratio: String
         ): VideoSubmitResult {
             submitCalls += size to durationSeconds
             return onSubmit(prompt, model, size, durationSeconds, path, imageUrl)
@@ -142,5 +144,10 @@ class VideoToolEnhancedTest {
         val path = videoArtifactPath(now = 1L, prompt = "ignored", customName = "../../scene..01")
         assertEquals("videos/scene_01.mp4", path)
         assertTrue(!path.contains(".."))
+    }
+
+    @Test
+    fun videoImageMaxEdge_isRaisedTo1280() {
+        assertEquals(1280, VIDEO_IMAGE_MAX_EDGE)
     }
 }

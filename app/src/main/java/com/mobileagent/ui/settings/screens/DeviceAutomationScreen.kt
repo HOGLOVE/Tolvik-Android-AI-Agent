@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -28,7 +31,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -731,25 +733,23 @@ private fun DeviceScriptsSection(
     }
 
     pendingDelete?.let { script ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.dev_delete_script_title)) },
             text = { Text(stringResource(R.string.dev_delete_script_confirm, script.name)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         onDeleteScript(script.id)
                         pendingDelete = null
-                    }
-                ) {
+                    }, danger = true) {
                     Text(
-                        text = stringResource(R.string.common_delete),
-                        color = MaterialTheme.colorScheme.error
+                        text = stringResource(R.string.common_delete)
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                AppDialogDismissButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -769,7 +769,7 @@ private fun ScriptNameDialog(state: NameDialogState, onDismiss: () -> Unit) {
     var name by remember(state) { mutableStateOf(state.initial) }
     val unnamed = stringResource(R.string.dev_unnamed_script)
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(state.title) },
         text = {
@@ -781,14 +781,14 @@ private fun ScriptNameDialog(state: NameDialogState, onDismiss: () -> Unit) {
             )
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = {
                     state.onConfirm(name.trim().ifBlank { state.initial.ifBlank { unnamed } })
                     onDismiss()
                 }
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 

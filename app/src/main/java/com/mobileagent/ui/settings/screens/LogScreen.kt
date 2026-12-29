@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +20,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -30,7 +32,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -264,25 +265,23 @@ fun LogScreen(
     }
 
     pendingDelete?.let { target ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.logs_delete_confirm_title)) },
             text = { Text(stringResource(R.string.logs_delete_confirm_message)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         pendingDelete = null
                         onDeleteEntry(target)
-                    }
-                ) {
+                    }, danger = true) {
                     Text(
-                        text = stringResource(R.string.common_delete),
-                        color = MaterialTheme.colorScheme.error
+                        text = stringResource(R.string.common_delete)
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                AppDialogDismissButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -290,25 +289,23 @@ fun LogScreen(
     }
 
     if (showClearConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(R.string.logs_clear_confirm_title)) },
             text = { Text(stringResource(R.string.logs_clear_confirm_message)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         showClearConfirm = false
                         onClear()
-                    }
-                ) {
+                    }, danger = true) {
                     Text(
-                        text = stringResource(R.string.logs_clear),
-                        color = MaterialTheme.colorScheme.error
+                        text = stringResource(R.string.logs_clear)
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
+                AppDialogDismissButton(onClick = { showClearConfirm = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

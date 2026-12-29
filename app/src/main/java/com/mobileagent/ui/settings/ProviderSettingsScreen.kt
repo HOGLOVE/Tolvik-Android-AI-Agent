@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import com.mobileagent.data.prefs.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -204,7 +205,7 @@ fun ProviderListScreen(
     }
 
     deleting?.let { config ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.provider_delete)) },
             text = {
@@ -216,15 +217,14 @@ fun ProviderListScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         onDeleteProvider(config.providerId)
                         deleting = null
-                    }
-                ) { Text(stringResource(R.string.common_delete)) }
+                    }, danger = true) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) }
+                AppDialogDismissButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -244,7 +244,7 @@ internal fun AddProviderDialog(
     var baseUrl by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var apiPath by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.provider_add_title)) },
         text = {
@@ -325,13 +325,13 @@ internal fun AddProviderDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = { onConfirm(templateId, name.trim(), apiKey.trim(), baseUrl.trim(), apiPath.trim()) },
                 enabled = name.isNotBlank()
             ) { Text(stringResource(R.string.provider_add_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+            AppDialogDismissButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         }
     )
 }

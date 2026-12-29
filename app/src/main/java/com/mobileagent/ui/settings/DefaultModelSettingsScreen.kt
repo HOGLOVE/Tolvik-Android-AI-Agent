@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +28,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,7 +38,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -400,7 +401,7 @@ fun DefaultModelScreen(
         if (row != null) {
             val taskTitle = stringResource(row.titleRes)
             var draft by remember(kind) { mutableStateOf(state.sidecarPrompts[kind.key].orEmpty()) }
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { editingPrompt = null },
                 title = { Text(stringResource(R.string.task_sidecar_prompt_title, taskTitle)) },
                 text = {
@@ -449,12 +450,12 @@ fun DefaultModelScreen(
                 },
                 confirmButton = {
                     Row {
-                        TextButton(onClick = {
+                        AppDialogConfirmButton(onClick = {
                             // 空串＝清除覆盖，落盘形态与「从没配过」一致。
                             scope.launch { store.setSidecarPrompt(kind, "") }
                             editingPrompt = null
-                        }) { Text(stringResource(R.string.task_sidecar_prompt_reset)) }
-                        TextButton(onClick = {
+                        }, danger = true) { Text(stringResource(R.string.task_sidecar_prompt_reset)) }
+                        AppDialogConfirmButton(onClick = {
                             // trim 后为空同样视为恢复默认（setSidecarPrompt 对空白值做删键）。
                             scope.launch { store.setSidecarPrompt(kind, draft.trim()) }
                             editingPrompt = null
@@ -462,7 +463,7 @@ fun DefaultModelScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingPrompt = null }) {
+                    AppDialogDismissButton(onClick = { editingPrompt = null }) {
                         Text(stringResource(R.string.task_sidecar_prompt_cancel))
                     }
                 }

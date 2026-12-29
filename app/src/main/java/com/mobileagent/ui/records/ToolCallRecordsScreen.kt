@@ -1,5 +1,8 @@
 package com.mobileagent.ui.records
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +19,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -250,20 +252,19 @@ fun ToolCallRecordsScreen(
     }
 
     if (showClearDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(R.string.records_clear_title)) },
             text = { Text(stringResource(R.string.records_clear_message, rows.size)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         showClearDialog = false
                         onClear()
-                    }
-                ) { Text(stringResource(R.string.records_clear_confirm)) }
+                    }, danger = true) { Text(stringResource(R.string.records_clear_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
+                AppDialogDismissButton(onClick = { showClearDialog = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

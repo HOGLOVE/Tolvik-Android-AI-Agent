@@ -1,5 +1,7 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -297,7 +298,7 @@ internal fun SkillDetailSheet(
     }
 
     previewResource?.let { res ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { previewResource = null },
             title = {
                 Text(
@@ -321,7 +322,7 @@ internal fun SkillDetailSheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { previewResource = null }) {
+                AppDialogConfirmButton(onClick = { previewResource = null }) {
                     Text(stringResource(R.string.common_close))
                 }
             }

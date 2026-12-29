@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -342,7 +344,7 @@ fun TokenStatsScreen(
 
     val pending = pendingDelete
     if (pending != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.common_delete)) },
             text = {
@@ -355,15 +357,14 @@ fun TokenStatsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         pendingDelete = null
                         onDeleteRecord(pending.id)
-                    }
-                ) { Text(stringResource(R.string.common_delete)) }
+                    }, danger = true) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                AppDialogDismissButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -371,7 +372,7 @@ fun TokenStatsScreen(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.stats_clear)) },
             text = {
@@ -382,28 +383,26 @@ fun TokenStatsScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    TextButton(
+                    AppDialogConfirmButton(
                         onClick = {
                             confirmClear = false
                             onClearAll()
-                        }
-                    ) { Text(stringResource(R.string.stats_wipe_all), color = MaterialTheme.colorScheme.error) }
-                    TextButton(
+                        }, danger = true) { Text(stringResource(R.string.stats_wipe_all)) }
+                    AppDialogConfirmButton(
                         onClick = {
                             confirmClear = false
                             onClear()
-                        }
-                    ) { Text(stringResource(R.string.settings_clear)) }
+                        }, danger = true) { Text(stringResource(R.string.settings_clear)) }
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } }
+            dismissButton = { AppDialogDismissButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 
     // 按分组删除：二次确认，正文给出分组名与该分组的条数/调用量
     val groupTarget = pendingGroupDelete
     if (groupTarget != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingGroupDelete = null },
             title = { Text(stringResource(R.string.stats3_group_delete_title)) },
             text = {
@@ -416,18 +415,17 @@ fun TokenStatsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         pendingGroupDelete = null
                         when (groupTarget.dimension) {
                             GroupDimension.PROVIDER -> onDeleteProviderGroup(groupTarget.group.key)
                             GroupDimension.MODEL -> onDeleteModelGroup(groupTarget.group.key)
                         }
-                    }
-                ) { Text(stringResource(R.string.common_delete)) }
+                    }, danger = true) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingGroupDelete = null }) {
+                AppDialogDismissButton(onClick = { pendingGroupDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -436,7 +434,7 @@ fun TokenStatsScreen(
 
     // 按当前范围删除：二次确认，正文里的范围名与条数都跟着当前筛选走
     if (confirmRangeDelete) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmRangeDelete = false },
             title = { Text(stringResource(R.string.stats_delete_range)) },
             text = {
@@ -449,15 +447,14 @@ fun TokenStatsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         confirmRangeDelete = false
                         onDeleteRange()
-                    }
-                ) { Text(stringResource(R.string.common_delete)) }
+                    }, danger = true) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRangeDelete = false }) {
+                AppDialogDismissButton(onClick = { confirmRangeDelete = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -478,7 +475,7 @@ fun TokenPriceDialog(    inputPrice: Double,
     val inputError = inputText.isNotBlank() && parsedInput == null
     val outputError = outputText.isNotBlank() && parsedOutput == null
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.stats2_price_settings)) },
         text = {
@@ -508,13 +505,13 @@ fun TokenPriceDialog(    inputPrice: Double,
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 enabled = !inputError && !outputError,
                 onClick = {
                     onConfirm(parsedInput ?: 0.0, parsedOutput ?: 0.0)
                 }
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }

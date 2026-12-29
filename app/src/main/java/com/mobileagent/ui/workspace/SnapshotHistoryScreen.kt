@@ -1,5 +1,8 @@
 package com.mobileagent.ui.workspace
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import com.mobileagent.ui.settings.V2Card
 
 import androidx.compose.foundation.clickable
@@ -16,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -213,7 +215,7 @@ fun SnapshotHistoryContent(
 
     restoreTarget?.let { target ->
         val action = RestoreAction.of(target.before, target.after)
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { restoreTarget = null },
             title = { Text(stringResource(R.string.snapui_restore_title)) },
             text = {
@@ -235,7 +237,7 @@ fun SnapshotHistoryContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     restoreTarget = null
                     onRestore(target)
                 }) {
@@ -243,7 +245,7 @@ fun SnapshotHistoryContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { restoreTarget = null }) {
+                AppDialogDismissButton(onClick = { restoreTarget = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -253,7 +255,7 @@ fun SnapshotHistoryContent(
     deleteTarget?.let { target ->
         val delete = onDelete
         if (delete != null) {
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { deleteTarget = null },
                 title = { Text(stringResource(R.string.snapui_delete_title)) },
                 text = {
@@ -268,15 +270,15 @@ fun SnapshotHistoryContent(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    AppDialogConfirmButton(onClick = {
                         deleteTarget = null
                         delete(target)
-                    }) {
-                        Text(stringResource(R.string.snapui_delete), color = MaterialTheme.colorScheme.error)
+                    }, danger = true) {
+                        Text(stringResource(R.string.snapui_delete))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deleteTarget = null }) {
+                    AppDialogDismissButton(onClick = { deleteTarget = null }) {
                         Text(stringResource(R.string.common_cancel))
                     }
                 }
@@ -286,20 +288,20 @@ fun SnapshotHistoryContent(
 
     val clear = onClear
     if (clearConfirm && clear != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { clearConfirm = false },
             title = { Text(stringResource(R.string.snapui_clear_title)) },
             text = { Text(stringResource(R.string.snapui_clear_body)) },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     clearConfirm = false
                     clear()
-                }) {
-                    Text(stringResource(R.string.snapui_clear), color = MaterialTheme.colorScheme.error)
+                }, danger = true) {
+                    Text(stringResource(R.string.snapui_clear))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { clearConfirm = false }) {
+                AppDialogDismissButton(onClick = { clearConfirm = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +37,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -204,7 +205,7 @@ fun AboutScreen(
     if (showMirrorDialog) {
         var draft by rememberSaveable(mirrorPrefix) { mutableStateOf(mirrorPrefix) }
         val isInvalidMirror = draft.isNotBlank() && UpdateVersionLogic.normalizeMirrorPrefix(draft).isEmpty()
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showMirrorDialog = false },
             title = { Text(stringResource(R.string.update_mirror_title)) },
             text = {
@@ -231,7 +232,7 @@ fun AboutScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     enabled = !isInvalidMirror,
                     onClick = {
                         updateManager.setMirrorPrefix(draft)
@@ -242,7 +243,7 @@ fun AboutScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showMirrorDialog = false }) {
+                AppDialogDismissButton(onClick = { showMirrorDialog = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -254,7 +255,7 @@ fun AboutScreen(
         val emailTitle = stringResource(R.string.feedback_copy_email_title)
         val copiedGithubMsg = stringResource(R.string.feedback_copied_github)
         val copiedEmailMsg = stringResource(R.string.feedback_copied_email)
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showFeedbackDialog = false },
             title = { Text(stringResource(R.string.feedback_dialog_title)) },
             text = {
@@ -285,7 +286,7 @@ fun AboutScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showFeedbackDialog = false }) {
+                AppDialogConfirmButton(onClick = { showFeedbackDialog = false }) {
                     Text(stringResource(R.string.feedback_dialog_close))
                 }
             }

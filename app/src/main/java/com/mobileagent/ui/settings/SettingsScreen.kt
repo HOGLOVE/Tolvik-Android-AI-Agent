@@ -21,6 +21,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.mobileagent.ui.panels.AppInputDialog
+import com.mobileagent.ui.panels.AppDialogTone
+import com.mobileagent.ui.panels.AppConfirmDialog
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
@@ -50,7 +54,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -326,60 +329,44 @@ fun SettingsScreen(
     }
 
     if (showClearCacheDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearCacheDialog = false },
-            title = { Text(stringResource(R.string.settings_cache_title)) },
-            text = {
-                Text(
-                    if (cacheSize > 0) {
-                        stringResource(R.string.settings_cache_dialog_desc, formatSize(cacheSize))
-                    } else {
-                        stringResource(R.string.settings_cache_dialog_none)
-                    }
-                )
+        AppConfirmDialog(
+            title = stringResource(R.string.settings_cache_title),
+            message = if (cacheSize > 0) {
+                stringResource(R.string.settings_cache_dialog_desc, formatSize(cacheSize))
+            } else {
+                stringResource(R.string.settings_cache_dialog_none)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearCacheDialog = false
-                        actions.onClearCache()
-                    },
-                    enabled = cacheSize > 0
-                ) { Text(stringResource(R.string.settings_clear)) }
+            confirmText = stringResource(R.string.settings_clear),
+            dismissText = stringResource(R.string.common_cancel),
+            confirmEnabled = cacheSize > 0,
+            icon = Icons.Default.CleaningServices,
+            tone = AppDialogTone.DANGER,
+            onConfirm = {
+                showClearCacheDialog = false
+                actions.onClearCache()
             },
-            dismissButton = {
-                TextButton(onClick = { showClearCacheDialog = false }) { Text(stringResource(R.string.common_cancel)) }
-            }
+            onDismiss = { showClearCacheDialog = false }
         )
     }
 
     if (showReclaimAttachDialog) {
-        AlertDialog(
-            onDismissRequest = { showReclaimAttachDialog = false },
-            title = { Text(stringResource(R.string.settings_attach_title)) },
-            text = {
-                Text(
-                    if (attachBytes > 0) {
-                        stringResource(R.string.settings_attach_dialog_desc, formatSize(attachBytes))
-                    } else {
-                        stringResource(R.string.settings_attach_dialog_none)
-                    }
-                )
+        AppConfirmDialog(
+            title = stringResource(R.string.settings_attach_title),
+            message = if (attachBytes > 0) {
+                stringResource(R.string.settings_attach_dialog_desc, formatSize(attachBytes))
+            } else {
+                stringResource(R.string.settings_attach_dialog_none)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showReclaimAttachDialog = false
-                        actions.onReclaimAttachments()
-                    },
-                    enabled = attachBytes > 0
-                ) { Text(stringResource(R.string.settings_clear)) }
+            confirmText = stringResource(R.string.settings_clear),
+            dismissText = stringResource(R.string.common_cancel),
+            confirmEnabled = attachBytes > 0,
+            icon = Icons.Default.CleaningServices,
+            tone = AppDialogTone.DANGER,
+            onConfirm = {
+                showReclaimAttachDialog = false
+                actions.onReclaimAttachments()
             },
-            dismissButton = {
-                TextButton(onClick = { showReclaimAttachDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismiss = { showReclaimAttachDialog = false }
         )
     }
 
@@ -387,75 +374,49 @@ fun SettingsScreen(
     // 不可撤销，所以必须走确认；文案要写清「用户自己的对话不受影响」——
     // 否则用户看到「清理会话」会以为自己的聊天记录也一起没了。
     if (showClearSubAgentDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearSubAgentDialog = false },
-            title = { Text(stringResource(R.string.settings_subagent_sessions_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_subagent_sessions_dialog_desc,
-                        subAgentSessions
-                    )
-                )
+        AppConfirmDialog(
+            title = stringResource(R.string.settings_subagent_sessions_title),
+            message = stringResource(
+                R.string.settings_subagent_sessions_dialog_desc,
+                subAgentSessions
+            ),
+            confirmText = stringResource(R.string.settings_clear),
+            dismissText = stringResource(R.string.common_cancel),
+            confirmEnabled = subAgentSessions > 0,
+            icon = Icons.Default.CleaningServices,
+            tone = AppDialogTone.DANGER,
+            onConfirm = {
+                showClearSubAgentDialog = false
+                actions.onClearSubAgentSessions?.let { clear -> scope.launch { clear() } }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearSubAgentDialog = false
-                        actions.onClearSubAgentSessions?.let { clear -> scope.launch { clear() } }
-                    },
-                    enabled = subAgentSessions > 0
-                ) { Text(stringResource(R.string.settings_clear)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearSubAgentDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismiss = { showClearSubAgentDialog = false }
         )
     }
 
     if (showContextWindowDialog) {
         val parsed = TokenBudget.parseWindowTokensInput(contextWindowInput)
-        AlertDialog(
-            onDismissRequest = { showContextWindowDialog = false },
-            title = { Text(stringResource(R.string.settings_context_window_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.settings_context_window_desc))
-                    OutlinedTextField(
-                        value = contextWindowInput,
-                        onValueChange = { contextWindowInput = it },
-                        singleLine = true,
-                        isError = parsed == null,
-                        placeholder = { Text("128000") },
-                        label = { Text(stringResource(R.string.settings_context_window_hint)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    if (parsed == null) {
-                        Text(
-                            text = stringResource(R.string.settings_context_window_invalid),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
+        AppInputDialog(
+            title = stringResource(R.string.settings_context_window_title),
+            subtitle = stringResource(R.string.settings_context_window_desc),
+            value = contextWindowInput,
+            onValueChange = { contextWindowInput = it },
+            label = stringResource(R.string.settings_context_window_hint),
+            placeholder = "128000",
+            supportingText = if (parsed == null) stringResource(R.string.settings_context_window_invalid) else null,
+            isError = parsed == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            confirmText = stringResource(R.string.common_save),
+            dismissText = stringResource(R.string.common_cancel),
+            confirmEnabled = parsed != null,
+            icon = Icons.Default.Tune,
+            tone = AppDialogTone.ACCENT,
+            onConfirm = {
+                parsed?.let {
+                    showContextWindowDialog = false
+                    actions.onContextWindowChange(it)
                 }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = parsed != null,
-                    onClick = {
-                        parsed?.let {
-                            showContextWindowDialog = false
-                            actions.onContextWindowChange(it)
-                        }
-                    }
-                ) { Text(stringResource(R.string.common_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showContextWindowDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismiss = { showContextWindowDialog = false }
         )
     }
 
@@ -463,43 +424,26 @@ fun SettingsScreen(
         val parsed = maxOutputInput.trim().toIntOrNull()
         val valid = maxOutputInput.isBlank() ||
             (parsed != null && parsed in TokenBudget.MIN_OUTPUT_TOKENS..TokenBudget.MAX_OUTPUT_TOKENS)
-        AlertDialog(
-            onDismissRequest = { showMaxOutputDialog = false },
-            title = { Text(stringResource(R.string.settings_max_output_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.settings_max_output_desc))
-                    OutlinedTextField(
-                        value = maxOutputInput,
-                        onValueChange = { maxOutputInput = it },
-                        singleLine = true,
-                        isError = !valid,
-                        placeholder = { Text("8192") },
-                        label = { Text(stringResource(R.string.settings_max_output_hint)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    if (!valid) {
-                        Text(
-                            text = stringResource(R.string.settings_max_output_invalid),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
+        AppInputDialog(
+            title = stringResource(R.string.settings_max_output_title),
+            subtitle = stringResource(R.string.settings_max_output_desc),
+            value = maxOutputInput,
+            onValueChange = { maxOutputInput = it },
+            label = stringResource(R.string.settings_max_output_hint),
+            placeholder = "8192",
+            supportingText = if (!valid) stringResource(R.string.settings_max_output_invalid) else null,
+            isError = !valid,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            confirmText = stringResource(R.string.common_save),
+            dismissText = stringResource(R.string.common_cancel),
+            confirmEnabled = valid,
+            icon = Icons.Default.Tune,
+            tone = AppDialogTone.ACCENT,
+            onConfirm = {
+                showMaxOutputDialog = false
+                actions.onMaxOutputChange(if (maxOutputInput.isBlank()) null else parsed)
             },
-            confirmButton = {
-                TextButton(
-                    enabled = valid,
-                    onClick = {
-                        showMaxOutputDialog = false
-                        actions.onMaxOutputChange(if (maxOutputInput.isBlank()) null else parsed)
-                    }
-                ) { Text(stringResource(R.string.common_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showMaxOutputDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismiss = { showMaxOutputDialog = false }
         )
     }
 }

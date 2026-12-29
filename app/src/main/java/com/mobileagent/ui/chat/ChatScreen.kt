@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -44,13 +42,22 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.mobileagent.ui.panels.AppBottomSheet
+import com.mobileagent.ui.panels.AppDialogHeader
+import com.mobileagent.ui.panels.AppDialogPrimaryButton
+import com.mobileagent.ui.panels.AppDialogSecondaryButton
+import com.mobileagent.ui.panels.AppDialogTone
+import com.mobileagent.ui.panels.AppPermissionDialog
+
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -65,7 +72,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
@@ -1316,89 +1322,41 @@ fun ChatScreen(
     }
 
     state.pendingConfirmation?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { actions.onResolveConfirmation(ToolDecision.DENY) },
-            title = { Text(stringResource(R.string.chat_confirm_tool_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(stringResource(R.string.chat_confirm_tool_message))
-                    Text(
-                        text = pending.toolName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    // 文件类工具先看 diff，没有预览才退回参数 JSON
-                    val diff = pending.diffPreview
-                    if (diff != null) {
-                        Text(
-                            text = stringResource(R.string.chat_confirm_tool_diff),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = diff,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(Spacing.sm)
-                                .verticalScroll(rememberScrollState())
-                        )
-                    } else {
-                        Text(
-                            text = pending.argsJson,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(Spacing.sm)
-                                .verticalScroll(rememberScrollState())
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.chat_confirm_tool_remember),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        val diff = pending.diffPreview
+        // browser_act 且能认出场时站点：一键放行该站点，本会话内同站点不再逐次弹确认（1.21.29）
+        val siteHost = remember(pending.toolName, pending) {
+            if (pending.toolName == com.mobileagent.browser.BrowserActConfirmPolicy.TOOL) {
+                com.mobileagent.browser.BrowserEngine.currentHostOrNull()
+            } else {
+                null
+            }
+        }
+        AppPermissionDialog(
+            title = stringResource(R.string.chat_confirm_tool_title),
+            subtitle = stringResource(R.string.chat_confirm_tool_message),
+            toolName = pending.toolName,
+            previewHeader = if (diff != null) stringResource(R.string.chat_confirm_tool_diff) else "JSON",
+            previewContent = diff ?: pending.argsJson,
+            isDiffPreview = diff != null,
+            rememberHint = stringResource(R.string.chat_confirm_tool_remember),
+            denyText = stringResource(R.string.chat_confirm_tool_deny),
+            allowOnceText = stringResource(R.string.chat_confirm_tool_allow_once),
+            allowAlwaysText = if (!pending.perCallOnly) stringResource(R.string.chat_confirm_tool_allow_always) else null,
+            allowSiteText = if (siteHost != null) stringResource(R.string.chat_confirm_tool_allow_site) else null,
+            onDeny = { actions.onResolveConfirmation(ToolDecision.DENY) },
+            onAllowOnce = { actions.onResolveConfirmation(ToolDecision.ALLOW_ONCE) },
+            onAllowAlways = if (!pending.perCallOnly) {
+                { actions.onResolveConfirmation(ToolDecision.ALLOW_FOR_SESSION) }
+            } else {
+                null
             },
-            confirmButton = {
-                TextButton(onClick = { actions.onResolveConfirmation(ToolDecision.ALLOW_ONCE) }) {
-                    Text(stringResource(R.string.chat_confirm_tool_allow_once))
+            onAllowSite = if (siteHost != null) {
+                {
+                    com.mobileagent.browser.BrowserSiteAllowlist.allow(siteHost)
+                    actions.onResolveConfirmation(ToolDecision.ALLOW_FOR_SESSION)
                 }
-            },
-            dismissButton = {
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow {
-                    TextButton(onClick = { actions.onResolveConfirmation(ToolDecision.DENY) }) {
-                        Text(stringResource(R.string.chat_confirm_tool_deny))
-                    }
-                    // browser_act 且能认出场时站点：一键放行该站点，本会话内同站点不再逐次弹确认（1.21.29）
-                    val siteHost = remember(pending.toolName, pending) {
-                        if (pending.toolName == com.mobileagent.browser.BrowserActConfirmPolicy.TOOL) {
-                            com.mobileagent.browser.BrowserEngine.currentHostOrNull()
-                        } else {
-                            null
-                        }
-                    }
-                    if (siteHost != null) {
-                        TextButton(onClick = {
-                            com.mobileagent.browser.BrowserSiteAllowlist.allow(siteHost)
-                            actions.onResolveConfirmation(ToolDecision.ALLOW_FOR_SESSION)
-                        }) {
-                            Text(stringResource(R.string.chat_confirm_tool_allow_site))
-                        }
-                    }
-                    if (!pending.perCallOnly) {
-                        TextButton(onClick = { actions.onResolveConfirmation(ToolDecision.ALLOW_FOR_SESSION) }) {
-                            Text(stringResource(R.string.chat_confirm_tool_allow_always))
-                        }
-                    }
-                }
+            } else {
+                null
             }
         )
     }
@@ -1413,30 +1371,50 @@ private fun EditMessageDialog(
     var text by rememberSaveable(original.id) { mutableStateOf(original.content) }
     val isUser = original.role == ROLE_USER
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (isUser) R.string.chat_edit_title_resend else R.string.chat_edit_title_reply)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                TextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp)
+    AppBottomSheet(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.72f
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            AppDialogHeader(
+                title = stringResource(if (isUser) R.string.chat_edit_title_resend else R.string.chat_edit_title_reply),
+                subtitle = if (isUser) stringResource(R.string.chat_edit_resend_warning) else null,
+                icon = Icons.Filled.Edit,
+                tone = AppDialogTone.ACCENT
+            )
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                shape = RoundedCornerShape(Radius.md),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 132.dp, max = 260.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AppDialogSecondaryButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
                 )
-                if (isUser) {
-                    Text(
-                        text = stringResource(R.string.chat_edit_resend_warning),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+                AppDialogPrimaryButton(
+                    text = stringResource(R.string.chat_confirm),
+                    onClick = { onConfirm(text) },
+                    enabled = text.isNotBlank(),
+                    tone = AppDialogTone.ACCENT,
+                    modifier = Modifier.weight(1f)
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.chat_confirm)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
-    )
+        }
+    }
 }
 
 /** 上一轮列表快照：末条 id、条数、当时是否有「加载更早」行。 */

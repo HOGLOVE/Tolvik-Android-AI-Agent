@@ -1,15 +1,16 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +50,7 @@ fun BackupPassphraseDialog(
         else -> stringResource(R.string.backup_enter_passphrase)
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -109,16 +110,16 @@ fun BackupPassphraseDialog(
         },
         confirmButton = {
             if (mode == BackupPassphraseMode.Export && plaintextWarning) {
-                TextButton(onClick = { onConfirm(null) }) {
+                AppDialogConfirmButton(onClick = { onConfirm(null) }) {
                     Text(stringResource(R.string.backup_plain_confirm_action))
                 }
             } else if (mode == BackupPassphraseMode.Export && passphrase.isEmpty()) {
                 // 留空 = 想导出明文：先切到二次确认，不直接写文件
-                TextButton(onClick = { plaintextWarning = true }) {
+                AppDialogConfirmButton(onClick = { plaintextWarning = true }) {
                     Text(stringResource(R.string.backup_export_without_encryption))
                 }
             } else {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         if (mode == BackupPassphraseMode.Export) {
                             if (passphrase != confirm) {
@@ -144,7 +145,7 @@ fun BackupPassphraseDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogDismissButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
             }
         }

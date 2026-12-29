@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -477,7 +479,7 @@ fun MemoryScreen(
     }
 
     if (batchCategory) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { batchCategory = false },
             title = { Text(stringResource(R.string.mem2_category_title)) },
             text = {
@@ -495,7 +497,7 @@ fun MemoryScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { batchCategory = false }) {
+                AppDialogConfirmButton(onClick = { batchCategory = false }) {
                     Text(stringResource(R.string.mem2_cancel))
                 }
             }
@@ -612,7 +614,7 @@ private fun MemoryEditDialog(
     var content by rememberSaveable(initialContent) { mutableStateOf(initialContent) }
     var category by rememberSaveable(initialCategory) { mutableStateOf(initialCategory) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -646,7 +648,7 @@ private fun MemoryEditDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = { onConfirm(content.trim(), category) },
                 enabled = content.isNotBlank()
             ) { Text(stringResource(R.string.provider_save)) }
@@ -654,12 +656,12 @@ private fun MemoryEditDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
+                    AppDialogDismissButton(onClick = onDelete) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+                AppDialogDismissButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
             }
         }
     )

@@ -1,12 +1,13 @@
 package com.mobileagent.ui.nav
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -206,7 +207,7 @@ internal fun ChatRoute(
 
     // 分享内容落点二选一：当前会话已有历史时才弹
     shareChoice?.let { payload ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { shareChoice = null; onConsumeShare() },
             title = { Text(stringResource(R.string.taskctx_share_title)) },
             text = {
@@ -216,7 +217,7 @@ internal fun ChatRoute(
                 )
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         shareChoice = null
                         vm.consumeShare(payload, intoCurrent = true)
@@ -225,7 +226,7 @@ internal fun ChatRoute(
                 ) { Text(stringResource(R.string.taskctx_share_current)) }
             },
             dismissButton = {
-                TextButton(
+                AppDialogDismissButton(
                     onClick = {
                         shareChoice = null
                         vm.consumeShare(payload, intoCurrent = false)

@@ -1,5 +1,8 @@
 package com.mobileagent.ui.chat.components
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,12 +13,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,22 +128,21 @@ internal fun SubAgentLiveCard(
     }
 
     if (confirming && onKill != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.sub_kill_confirm_title)) },
             text = { Text(stringResource(R.string.sub_kill_confirm_body)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         confirming = false
                         onKill()
-                    }
-                ) {
-                    Text(stringResource(R.string.sub_kill), color = MaterialTheme.colorScheme.error)
+                    }, danger = true) {
+                    Text(stringResource(R.string.sub_kill))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirming = false }) {
+                AppDialogDismissButton(onClick = { confirming = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

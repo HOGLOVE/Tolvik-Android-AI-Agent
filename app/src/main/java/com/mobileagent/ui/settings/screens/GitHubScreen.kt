@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -16,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -176,12 +178,12 @@ fun GitHubScreen(
     }
 
     if (confirmLogout) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text(stringResource(R.string.gh_logout)) },
             text = { Text(stringResource(R.string.gh_logout_confirm)) },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         confirmLogout = false
                         onLogout()
@@ -189,7 +191,7 @@ fun GitHubScreen(
                 ) { Text(stringResource(R.string.gh_logout)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) {
+                AppDialogDismissButton(onClick = { confirmLogout = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

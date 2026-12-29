@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
@@ -32,7 +33,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
+import com.mobileagent.ui.panels.AppConfirmDialog
+import com.mobileagent.ui.panels.AppDialogTone
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -422,55 +424,38 @@ internal fun SessionSidebarContent(
     // 覆盖人工标题的二次确认。放在 Column 外层（同一 Composable 内），
     // 这样它不会被抽屉的滚动容器裁掉，也不会因为菜单关闭而消失。
     confirmRegenerateId?.let { pendingId ->
-        AlertDialog(
-            onDismissRequest = { confirmRegenerateId = null },
-            title = { Text(stringResource(R.string.drawer_regenerate_title_confirm_title)) },
-            text = { Text(stringResource(R.string.drawer_regenerate_title_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmRegenerateId = null
-                        onRegenerateTitle(pendingId, true)
-                    }
-                ) {
-                    Text(stringResource(R.string.chat_confirm))
-                }
+        AppConfirmDialog(
+            title = stringResource(R.string.drawer_regenerate_title_confirm_title),
+            message = stringResource(R.string.drawer_regenerate_title_confirm_message),
+            confirmText = stringResource(R.string.chat_confirm),
+            dismissText = stringResource(R.string.common_cancel),
+            icon = Icons.Default.AutoAwesome,
+            tone = AppDialogTone.ACCENT,
+            onConfirm = {
+                confirmRegenerateId = null
+                onRegenerateTitle(pendingId, true)
             },
-            dismissButton = {
-                TextButton(onClick = { confirmRegenerateId = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismiss = { confirmRegenerateId = null }
         )
     }
 
     // 删除会话的二次确认：不可撤销，确认按钮用 error 色强调破坏性。
     confirmDeleteId?.let { pendingId ->
         val pendingTitle = sessions.firstOrNull { it.id == pendingId }?.title.orEmpty()
-        AlertDialog(
-            onDismissRequest = { confirmDeleteId = null },
-            title = { Text(stringResource(R.string.drawer_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.drawer_delete_confirm_message, pendingTitle)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDeleteId = null
-                        menuSessionId = null
-                        menuAnchor = null
-                        onDelete(pendingId)
-                    }
-                ) {
-                    Text(
-                        text = stringResource(R.string.drawer_delete_session),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+        AppConfirmDialog(
+            title = stringResource(R.string.drawer_delete_confirm_title),
+            message = stringResource(R.string.drawer_delete_confirm_message, pendingTitle),
+            confirmText = stringResource(R.string.drawer_delete_session),
+            dismissText = stringResource(R.string.common_cancel),
+            icon = Icons.Default.Delete,
+            tone = AppDialogTone.DANGER,
+            onConfirm = {
+                confirmDeleteId = null
+                menuSessionId = null
+                menuAnchor = null
+                onDelete(pendingId)
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteId = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismiss = { confirmDeleteId = null }
         )
     }
 }

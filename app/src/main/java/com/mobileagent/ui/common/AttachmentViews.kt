@@ -1,5 +1,7 @@
 package com.mobileagent.ui.common
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -29,8 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -722,7 +722,7 @@ private fun TextAttachmentPreviewDialog(
             }.getOrElse { errorText to false }
         }
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -755,7 +755,7 @@ private fun TextAttachmentPreviewDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            AppDialogConfirmButton(onClick = onDismiss) {
                 Text(stringResource(R.string.attachment_preview_close))
             }
         }

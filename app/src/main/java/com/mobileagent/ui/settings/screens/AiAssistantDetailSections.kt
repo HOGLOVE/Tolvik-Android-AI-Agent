@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -512,19 +514,19 @@ internal fun AssistantDetail(
     // 删除二次确认：与 Scaffold/TopAppBar 同级，放在 AssistantDetail 根作用域、
     // LazyColumn 之外；只有确认按钮才调用原 onDelete(persona.id)，行为不变。
     if (showDeleteConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     deleted = true
                     showDeleteConfirm = false
                     onDelete(persona.id)
-                }) {
-                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                }, danger = true) {
+                    Text(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                AppDialogDismissButton(onClick = { showDeleteConfirm = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

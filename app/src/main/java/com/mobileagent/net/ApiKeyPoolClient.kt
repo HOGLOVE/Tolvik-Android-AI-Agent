@@ -251,9 +251,11 @@ internal class ApiKeyPoolClient(
         durationSeconds: Int?,
         path: String,
         resultPath: String,
-        imageUrl: String
+        imageUrl: String,
+        resolution: String,
+        ratio: String
     ): ByteArray = withKeyLease {
-        it.generateVideo(prompt, model, size, durationSeconds, path, resultPath, imageUrl)
+        it.generateVideo(prompt, model, size, durationSeconds, path, resultPath, imageUrl, resolution, ratio)
     }
 
     override fun submitVideoTask(
@@ -262,9 +264,11 @@ internal class ApiKeyPoolClient(
         size: String,
         durationSeconds: Int?,
         path: String,
-        imageUrl: String
+        imageUrl: String,
+        resolution: String,
+        ratio: String
     ): VideoSubmitResult = withKeyLease {
-        it.submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl)
+        it.submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl, resolution, ratio)
     }
 
     override fun pollVideoTask(

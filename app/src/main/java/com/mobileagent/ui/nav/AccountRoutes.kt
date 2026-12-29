@@ -1,5 +1,8 @@
 package com.mobileagent.ui.nav
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import java.time.Instant
@@ -741,20 +744,20 @@ private fun BackupRoute(
 
     // 导入明文备份：先二次确认覆盖风险与安全提示
     pendingPlainImport?.let { uri ->
-        androidx.compose.material3.AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingPlainImport = null },
             title = { androidx.compose.material3.Text(stringResource(R.string.backup_plain_restore_title)) },
             text = {
                 androidx.compose.material3.Text(stringResource(R.string.backup_plain_restore_body))
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     pendingPlainImport = null
                     vm.importBackup(uri)
                 }) { androidx.compose.material3.Text(stringResource(R.string.backup_plain_restore_confirm)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingPlainImport = null }) {
+                AppDialogDismissButton(onClick = { pendingPlainImport = null }) {
                     androidx.compose.material3.Text(stringResource(R.string.common_cancel))
                 }
             }

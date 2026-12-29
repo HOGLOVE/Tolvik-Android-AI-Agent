@@ -31,7 +31,15 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import com.mobileagent.ui.settings.V2EmptyState
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.Warning
+import com.mobileagent.ui.panels.AppConfirmDialog
+import com.mobileagent.ui.panels.AppCustomDialog
+import com.mobileagent.ui.panels.AppDialogPrimaryButton
+import com.mobileagent.ui.panels.AppDialogSecondaryButton
+import com.mobileagent.ui.panels.AppDialogTone
+import com.mobileagent.ui.panels.AppInputDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -373,39 +381,25 @@ internal fun AddLocalWorkspaceDialog(
     var name by rememberSaveable { mutableStateOf("") }
     val nameInvalid = name.isNotBlank() && validateLocalWorkspaceName(name, existingNames).isFailure
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ws_create_local_title)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                isError = nameInvalid,
-                label = { Text(stringResource(R.string.ws_name_label)) },
-                placeholder = { Text(stringResource(R.string.ws_name_placeholder)) },
-                supportingText = {
-                    Text(
-                        if (nameInvalid) {
-                            stringResource(R.string.wspick_name_invalid)
-                        } else {
-                            stringResource(R.string.ws_name_auto_hint)
-                        }
-                    )
-                }
-            )
+    AppInputDialog(
+        title = stringResource(R.string.ws_create_local_title),
+        value = name,
+        onValueChange = { name = it },
+        label = stringResource(R.string.ws_name_label),
+        placeholder = stringResource(R.string.ws_name_placeholder),
+        supportingText = if (nameInvalid) {
+            stringResource(R.string.wspick_name_invalid)
+        } else {
+            stringResource(R.string.ws_name_auto_hint)
         },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name) },
-                enabled = !nameInvalid
-            ) {
-                Text(stringResource(R.string.ws_create))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-        }
+        isError = nameInvalid,
+        confirmText = stringResource(R.string.ws_create),
+        dismissText = stringResource(R.string.common_cancel),
+        confirmEnabled = !nameInvalid,
+        icon = Icons.Default.CreateNewFolder,
+        tone = AppDialogTone.ACCENT,
+        onConfirm = { onConfirm(name) },
+        onDismiss = onDismiss
     )
 }
 
@@ -419,29 +413,19 @@ private fun RenameLocalWorkspaceDialog(
     var name by remember(currentName) { mutableStateOf(currentName) }
     val valid = name.isNotBlank() && validateLocalWorkspaceName(name, existingNames).isSuccess
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ws_rename)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                isError = name.isNotBlank() && !valid,
-                label = { Text(stringResource(R.string.ws_name_label)) }
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name.trim()) },
-                enabled = valid
-            ) {
-                Text(stringResource(R.string.ws_rename))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-        }
+    AppInputDialog(
+        title = stringResource(R.string.ws_rename),
+        value = name,
+        onValueChange = { name = it },
+        label = stringResource(R.string.ws_name_label),
+        isError = name.isNotBlank() && !valid,
+        confirmText = stringResource(R.string.ws_rename),
+        dismissText = stringResource(R.string.common_cancel),
+        confirmEnabled = valid,
+        icon = Icons.Default.Edit,
+        tone = AppDialogTone.NEUTRAL,
+        onConfirm = { onConfirm(name.trim()) },
+        onDismiss = onDismiss
     )
 }
 
@@ -454,35 +438,30 @@ private fun DeleteLocalWorkspaceDialog(
     // 默认勾选：不勾就会只移出列表、目录留成孤儿（应用内无入口找回）
     var deleteFiles by remember { mutableStateOf(true) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ws_delete_title)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.ws_delete_message, name))
-                Row(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clickable { deleteFiles = !deleteFiles },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = deleteFiles, onCheckedChange = { deleteFiles = it })
-                    Text(
-                        text = stringResource(R.string.ws_delete_files_option),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(deleteFiles) }) {
-                Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+    AppConfirmDialog(
+        title = stringResource(R.string.ws_delete_title),
+        message = stringResource(R.string.ws_delete_message, name),
+        confirmText = stringResource(R.string.common_delete),
+        dismissText = stringResource(R.string.common_cancel),
+        icon = Icons.Default.Delete,
+        tone = AppDialogTone.DANGER,
+        onConfirm = { onConfirm(deleteFiles) },
+        onDismiss = onDismiss
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { deleteFiles = !deleteFiles },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = deleteFiles, onCheckedChange = { deleteFiles = it })
+            Text(
+                text = stringResource(R.string.ws_delete_files_option),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -676,19 +655,18 @@ fun WorkspaceScreen(
     }
 
     pendingLeave?.let { action ->
-        AlertDialog(
-            onDismissRequest = { pendingLeave = null },
-            title = { Text(stringResource(R.string.ws_unsaved_title)) },
-            text = { Text(stringResource(R.string.ws_unsaved_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingLeave = null
-                    action()
-                }) { Text(stringResource(R.string.ws_discard)) }
+        AppConfirmDialog(
+            title = stringResource(R.string.ws_unsaved_title),
+            message = stringResource(R.string.ws_unsaved_message),
+            confirmText = stringResource(R.string.ws_discard),
+            dismissText = stringResource(R.string.common_cancel),
+            icon = Icons.Default.Warning,
+            tone = AppDialogTone.DANGER,
+            onConfirm = {
+                pendingLeave = null
+                action()
             },
-            dismissButton = {
-                TextButton(onClick = { pendingLeave = null }) { Text(stringResource(R.string.common_cancel)) }
-            }
+            onDismiss = { pendingLeave = null }
         )
     }
 }
@@ -703,11 +681,18 @@ private fun WorkspacePickerDialog(
     onAdd: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.workspace_picker_title)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+    AppCustomDialog(
+        title = stringResource(R.string.workspace_picker_title),
+        icon = Icons.Default.FolderOpen,
+        tone = AppDialogTone.ACCENT,
+        onDismiss = onDismiss,
+        body = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 workspaces.forEach { item ->
                     val active = if (item.uri.isEmpty()) {
                         activeUri.isEmpty() && item.localId == activeLocalId
@@ -737,11 +722,18 @@ private fun WorkspacePickerDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onAdd) { Text(stringResource(R.string.ws_add_external)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
+        actions = {
+            AppDialogSecondaryButton(
+                text = stringResource(R.string.common_close),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f)
+            )
+            AppDialogPrimaryButton(
+                text = stringResource(R.string.ws_add_external),
+                onClick = onAdd,
+                tone = AppDialogTone.ACCENT,
+                modifier = Modifier.weight(1f)
+            )
         }
     )
 }
@@ -867,23 +859,18 @@ private fun ImagePreviewPane(path: String, bytes: ByteArray?, onClose: () -> Uni
 private fun NewFileDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ws_new_file)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.ws_file_name)) },
-                placeholder = { Text("notes.md") }
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name.trim()) },
-                enabled = name.isNotBlank()
-            ) { Text(stringResource(R.string.ws_create)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
+    AppInputDialog(
+        title = stringResource(R.string.ws_new_file),
+        value = name,
+        onValueChange = { name = it },
+        label = stringResource(R.string.ws_file_name),
+        placeholder = "notes.md",
+        confirmText = stringResource(R.string.ws_create),
+        dismissText = stringResource(R.string.common_cancel),
+        confirmEnabled = name.isNotBlank(),
+        icon = Icons.AutoMirrored.Filled.NoteAdd,
+        tone = AppDialogTone.ACCENT,
+        onConfirm = { onConfirm(name.trim()) },
+        onDismiss = onDismiss
     )
 }

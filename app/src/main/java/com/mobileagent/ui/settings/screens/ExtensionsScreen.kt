@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -307,7 +309,7 @@ fun ExtensionsScreen(
         val taskCount = scheduledTaskSkillCounts[skill.id] ?: 0
         val roleCount = remember(skill) { DistributedRoles.collect(listOf(skill)).size }
         val resCount = skill.resources.size
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDeleteSkill = null },
             title = { Text(stringResource(R.string.ext_skill_delete_title, skill.name)) },
             text = {
@@ -337,17 +339,16 @@ fun ExtensionsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         onDeleteSkill(skill.id)
                         pendingDeleteSkill = null
-                    }
-                ) {
-                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                    }, danger = true) {
+                    Text(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteSkill = null }) {
+                AppDialogDismissButton(onClick = { pendingDeleteSkill = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -868,21 +869,21 @@ private fun PluginTab(
     }
 
     trusting?.let { plugin ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { trusting = null },
             title = { Text(stringResource(R.string.ext_trust_dialog_title)) },
             text = { Text(stringResource(R.string.ext_trust_dialog_message, plugin.manifest.name)) },
             confirmButton = {
-                TextButton(onClick = { onTrust(plugin); trusting = null }) { Text(stringResource(R.string.ext_trust_and_enable)) }
+                AppDialogConfirmButton(onClick = { onTrust(plugin); trusting = null }) { Text(stringResource(R.string.ext_trust_and_enable)) }
             },
-            dismissButton = { TextButton(onClick = { trusting = null }) { Text(stringResource(R.string.common_cancel)) } }
+            dismissButton = { AppDialogDismissButton(onClick = { trusting = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 
     pendingDelete?.let { plugin ->
         val isActiveProvider = activeProviderId == pluginProviderId(plugin.manifest.id)
         val isPreferredWeb = preferredReadUrlAdapter == "plugin:${plugin.manifest.id}"
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.ext_plugin_delete_title, plugin.manifest.name.ifBlank { plugin.manifest.id })) },
             text = {
@@ -905,17 +906,16 @@ private fun PluginTab(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppDialogConfirmButton(
                     onClick = {
                         onDelete(plugin.manifest.id)
                         pendingDelete = null
-                    }
-                ) {
-                    Text(stringResource(R.string.ext_plugin_uninstall), color = MaterialTheme.colorScheme.error)
+                    }, danger = true) {
+                    Text(stringResource(R.string.ext_plugin_uninstall))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                AppDialogDismissButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

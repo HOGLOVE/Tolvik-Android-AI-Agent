@@ -367,7 +367,9 @@ class AnthropicClient(
         durationSeconds: Int?,
         path: String,
         resultPath: String,
-        imageUrl: String
+        imageUrl: String,
+        resolution: String,
+        ratio: String
     ): ByteArray = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
 
     override fun submitVideoTask(
@@ -376,7 +378,9 @@ class AnthropicClient(
         size: String,
         durationSeconds: Int?,
         path: String,
-        imageUrl: String
+        imageUrl: String,
+        resolution: String,
+        ratio: String
     ): VideoSubmitResult = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
 
     override fun pollVideoTask(

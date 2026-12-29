@@ -1,5 +1,8 @@
 package com.mobileagent.ui.settings.screens
 
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,7 +76,7 @@ internal fun McpServerEditor(
     var command by rememberSaveable(server.id) { mutableStateOf(server.command) }
     var headers by rememberSaveable(server.id) { mutableStateOf(server.headers) }
     val isStdio = transport == TRANSPORT_STDIO
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onCancel,
         title = { Text(if (server.name.isBlank()) stringResource(R.string.ext_add_mcp) else stringResource(R.string.ext_edit_mcp)) },
         text = {
@@ -129,7 +131,7 @@ internal fun McpServerEditor(
                 (parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("https", ignoreCase = true)) &&
                     !parsed.host.isNullOrBlank()
             }.getOrDefault(false)
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = {
                     onSave(
                         server.copy(
@@ -144,7 +146,7 @@ internal fun McpServerEditor(
                 enabled = if (isStdio) trimmedCmd.isNotBlank() else httpUrlValid
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -172,7 +174,7 @@ internal fun SkillEditor(
         derivedStateOf { validateSkillResources(resources.toList()) }
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onCancel,
         title = {
             Text(
@@ -294,7 +296,7 @@ internal fun SkillEditor(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = {
                     val parsedPaths = pathsText
                         .lineSequence()
@@ -316,7 +318,7 @@ internal fun SkillEditor(
                 enabled = name.isNotBlank() && !nameDuplicate && resourceValidationError == null
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
     )
 
     editingResourceIndex?.let { idx ->
@@ -353,7 +355,7 @@ private fun SkillResourceEditorDialog(
     val error = validateSkillResources(listOf(SkillResource(path.trim(), content)))
         ?: if (duplicatePath) duplicateMsg else null
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onCancel,
         title = {
             Text(
@@ -394,12 +396,12 @@ private fun SkillResourceEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = { onSave(SkillResource(path.trim(), content)) },
                 enabled = path.isNotBlank() && error == null
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -420,7 +422,7 @@ internal fun DeclarativePluginEditor(
     val tools = remember(manifest.id) { mutableStateListOf<PluginToolSpec>().apply { addAll(manifest.tools) } }
     var editingToolIndex by remember { mutableStateOf<Int?>(null) }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.ext_plugin_edit_title)) },
         text = {
@@ -516,7 +518,7 @@ internal fun DeclarativePluginEditor(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = {
                     onSave(
                         manifest.copy(
@@ -531,7 +533,7 @@ internal fun DeclarativePluginEditor(
                 enabled = name.isNotBlank()
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
     )
 
     editingToolIndex?.let { idx ->
@@ -578,7 +580,7 @@ private fun DeclarativeToolEditorDialog(
         runCatching { Json.parseToJsonElement(parametersJson) is JsonObject }.getOrDefault(false)
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.ext_plugin_tool_edit_title)) },
         text = {
@@ -643,7 +645,7 @@ private fun DeclarativeToolEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogConfirmButton(
                 onClick = {
                     onSave(
                         initial.copy(
@@ -660,6 +662,6 @@ private fun DeclarativeToolEditorDialog(
                 enabled = name.isNotBlank() && !nameDuplicate && methodValid && schemaValid
             ) { Text(stringResource(R.string.provider_save)) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
+        dismissButton = { AppDialogDismissButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
     )
 }

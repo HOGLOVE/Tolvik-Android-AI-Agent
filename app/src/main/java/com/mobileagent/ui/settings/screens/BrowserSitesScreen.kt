@@ -1,4 +1,7 @@
 package com.mobileagent.ui.settings.screens
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
 import androidx.compose.ui.unit.dp
 
 import androidx.compose.foundation.layout.Column
@@ -12,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -110,18 +112,18 @@ fun BrowserSitesScreen(onBack: () -> Unit) {
     }
 
     if (showClearConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(R.string.settings_browser_allow_title)) },
             text = { Text(stringResource(R.string.settings_v2_sites_clear_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
+                AppDialogConfirmButton(onClick = {
                     BrowserSiteAllowlist.clear()
                     showClearConfirm = false
-                }) { Text(stringResource(R.string.settings_clear)) }
+                }, danger = true) { Text(stringResource(R.string.settings_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text(stringResource(R.string.common_cancel)) }
+                AppDialogDismissButton(onClick = { showClearConfirm = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

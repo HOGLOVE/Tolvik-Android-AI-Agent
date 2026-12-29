@@ -415,8 +415,11 @@ class OpenAiClientVideoTest {
             assertEquals(4, recorded.size)
             val submitBody = recorded[0].body
             assertTrue("应包含 input.prompt: $submitBody", submitBody.contains("\"input\":{"))
-            assertTrue("应包含 img_url: $submitBody", submitBody.contains("\"img_url\":\"https://example.com/ref.png\""))
-            assertTrue("应规范化分辨率为 1280*720: $submitBody", submitBody.contains("\"size\":\"1280*720\""))
+            assertTrue("Wan3.0 应走 input.media first_frame: $submitBody", submitBody.contains("\"media\":[{\"type\":\"first_frame\",\"url\":\"https://example.com/ref.png\"}]"))
+            assertTrue("Wan3.0 不应发旧 img_url: $submitBody", !submitBody.contains("\"img_url\""))
+            assertTrue("Wan3.0 应映射为 resolution 720P: $submitBody", submitBody.contains("\"resolution\":\"720P\""))
+            assertTrue("Wan3.0 应映射为 ratio 16:9: $submitBody", submitBody.contains("\"ratio\":\"16:9\""))
+            assertTrue("Wan3.0 不应发 parameters.size: $submitBody", !submitBody.contains("\"size\""))
             assertTrue("应包含 duration: $submitBody", submitBody.contains("\"duration\":5"))
             assertEquals("enable", recorded[0].headers["x-dashscope-async"])
             assertEquals("keep", recorded[0].headers["x-custom"])
@@ -525,5 +528,121 @@ class OpenAiClientVideoTest {
             )
         }.exceptionOrNull()
         assertTrue("应拒绝跨主机视频路径: ${err?.message}", err is IOException && err.message!!.contains("跨主机"))
+    }
+
+    @Test
+    fun `DashScope 各代模型按官方协议区分 media_resolution_ratio 与 legacy_img_url_size`() {
+        // 1. Wan 3.0 竖屏 720*1280 + 参考图：input.media(first_frame) + parameters.resolution=720P + ratio=9:16
+        val wan3Vertical = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "竖屏织女特写",
+            model = "wan3.0-video",
+            size = "720*1280",
+            durationSeconds = 5,
+            imageUrl = "data:image/jpeg;base64,AAAA"
+        ).toString()
+        assertTrue(wan3Vertical.contains("\"media\":[{\"type\":\"first_frame\",\"url\":\"data:image/jpeg;base64,AAAA\"}]"))
+        assertTrue(wan3Vertical.contains("\"resolution\":\"720P\""))
+        assertTrue(wan3Vertical.contains("\"ratio\":\"9:16\""))
+        assertTrue(!wan3Vertical.contains("\"size\""))
+        assertTrue(!wan3Vertical.contains("\"img_url\""))
+
+        // 2. Wan 3.0 显式 resolution + ratio 优先
+        val wan3Explicit = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "test",
+            model = "wan3.0-video-prime",
+            size = "",
+            durationSeconds = 10,
+            imageUrl = "",
+            resolution = "480p",
+            ratio = "9:16"
+        ).toString()
+        assertTrue(wan3Explicit.contains("\"resolution\":\"480P\""))
+        assertTrue(wan3Explicit.contains("\"ratio\":\"9:16\""))
+        assertTrue(wan3Explicit.contains("\"duration\":10"))
+
+        // 3. 旧版 Wan2.6 I2V：input.img_url + parameters.resolution（不发 size）
+        val wan26I2v = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "test",
+            model = "wan2.6-i2v",
+            size = "720x1280",
+            durationSeconds = 5,
+            imageUrl = "https://example.com/a.jpg"
+        ).toString()
+        assertTrue(wan26I2v.contains("\"img_url\":\"https://example.com/a.jpg\""))
+        assertTrue(wan26I2v.contains("\"resolution\":\"720P\""))
+        assertTrue(!wan26I2v.contains("\"size\""))
+
+        // 4. 旧版 Wan2.6 T2V：parameters.size=1280*720
+        val wan26T2v = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "test",
+            model = "wan2.6-t2v",
+            size = "1280x720",
+            durationSeconds = 5,
+            imageUrl = ""
+        ).toString()
+        assertTrue(wan26T2v.contains("\"size\":\"1280*720\""))
+        assertTrue(!wan26T2v.contains("\"resolution\""))
+    }
+
+    @Test
+    fun `带厂商前缀的 Wan3 与 Wan2_7 I2V 以及通用 resolution_ratio 合成均正确无溢出`() {
+        // 1. 带厂商前缀 wan/wan3.0-video 仍命中 MEDIA_V2_RESOLUTION_RATIO
+        val prefixed = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "test",
+            model = "wan/wan3.0-video",
+            size = "720*1280",
+            durationSeconds = 5,
+            imageUrl = "https://example.com/a.jpg"
+        ).toString()
+        assertTrue(prefixed.contains("\"media\":[{\"type\":\"first_frame\",\"url\":\"https://example.com/a.jpg\"}]"))
+        assertTrue(prefixed.contains("\"resolution\":\"720P\""))
+        assertTrue(prefixed.contains("\"ratio\":\"9:16\""))
+
+        // 2. wan2.7-i2v 使用 input.media + parameters.resolution，不发 ratio
+        val wan27I2v = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "test",
+            model = "wan2.7-i2v",
+            size = "720x1280",
+            durationSeconds = 5,
+            imageUrl = "https://example.com/a.jpg"
+        ).toString()
+        assertTrue(wan27I2v.contains("\"media\":[{\"type\":\"first_frame\",\"url\":\"https://example.com/a.jpg\"}]"))
+        assertTrue(wan27I2v.contains("\"resolution\":\"720P\""))
+        assertTrue(!wan27I2v.contains("\"ratio\""))
+
+        // 3. OpenAI 兼容与旧版 DashScope T2V 仅传 resolution+ratio 时自动合成标准尺寸
+        val compat = buildVideoSubmitPayload(
+            protocol = VideoProtocol.OPENAI_COMPAT,
+            prompt = "test",
+            model = "cogvideox-flash",
+            size = "",
+            durationSeconds = 5,
+            imageUrl = "",
+            resolution = "720P",
+            ratio = "9:16"
+        ).toString()
+        assertTrue(compat.contains("\"size\":\"720x1280\""))
+
+        val legacyT2v = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "test",
+            model = "wan2.6-t2v",
+            size = "",
+            durationSeconds = 5,
+            imageUrl = "",
+            resolution = "720P",
+            ratio = "9:16"
+        ).toString()
+        assertTrue(legacyT2v.contains("\"size\":\"720*1280\""))
+
+        // 4. 超大数字分辨率不会 Long 溢出误判为 480P
+        val huge = parseDashScopeResolutionAndRatio("99999999999x99999999999")
+        assertEquals("1080P", huge.resolution)
     }
 }
