@@ -163,8 +163,10 @@ internal class ChatStreamController(
             )
         }
         sessionRounds[sessionId] = index to max
+        // 新轮次开始时清掉上一轮残留的工具名，避免异常跳过 onToolEnd 时把旧工具名带进新轮次通知与快照。
+        sessionRunningTools.remove(sessionId)
         // O3（1.21.8）：轮次一变就刷新通知栏，退到后台也能看到跑到第几轮（按 sessionId 隔离，不读前台会话状态）
-        onProgress(sessionId, index, max, sessionRunningTools[sessionId])
+        onProgress(sessionId, index, max, null)
     }
 
     /** 工具开始：思考结束 → 立刻把思考卡片收成一行，并更新运行工具与通知栏。 */
@@ -208,6 +210,18 @@ internal class ChatStreamController(
      * 本轮收尾（正常完成 / 报错 / 取消）：草稿与缓冲一起清掉（同 Round 的理由），
      * 表项一并移除，免得长时间不用的会话在表里留下空 StringBuilder 与旧时间戳。
      */
+    /** 读取指定会话当前的流式运行快照，供切回后台运行中会话时恢复实时轮次、工具与思考态。 */
+    fun snapshotFor(sessionId: Long): SessionStreamSnapshot {
+        val (round, max) = sessionRounds[sessionId] ?: (0 to 0)
+        return SessionStreamSnapshot(
+            currentRound = round,
+            maxRounds = max,
+            runningTool = sessionRunningTools[sessionId],
+            thinkingDraft = snapshotThinkingBuf(sessionId).orEmpty(),
+            thinkingStreaming = thinkingStartedAtMs.containsKey(sessionId)
+        )
+    }
+
     fun clearSession(sessionId: Long) {
         sessionEpochs.compute(sessionId) { _, prev -> (prev ?: 0L) + 1L }
         thinkingFlushJobs.remove(sessionId)?.cancel()
@@ -218,6 +232,14 @@ internal class ChatStreamController(
         sessionRunningTools.remove(sessionId)
     }
 }
+
+internal data class SessionStreamSnapshot(
+    val currentRound: Int = 0,
+    val maxRounds: Int = 0,
+    val runningTool: String? = null,
+    val thinkingDraft: String = "",
+    val thinkingStreaming: Boolean = false
+)
 
 /**
  * 思考草稿推给 UI 的最小间隔。

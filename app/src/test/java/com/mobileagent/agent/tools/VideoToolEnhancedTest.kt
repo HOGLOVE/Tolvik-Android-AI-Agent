@@ -46,7 +46,14 @@ class VideoToolEnhancedTest {
             path: String,
             imageUrl: String,
             resolution: String,
-            ratio: String
+            ratio: String,
+            lastImageUrl: String,
+            negativePrompt: String,
+            referenceImages: List<String>,
+            audio: Boolean?,
+            promptExtend: Boolean?,
+            seed: Long?,
+            watermark: Boolean?
         ): VideoSubmitResult {
             submitCalls += size to durationSeconds
             return onSubmit(prompt, model, size, durationSeconds, path, imageUrl)
@@ -56,7 +63,8 @@ class VideoToolEnhancedTest {
             taskId: String,
             path: String,
             resultPath: String,
-            maxWaitMs: Long
+            maxWaitMs: Long,
+            model: String
         ): VideoPollResult {
             pollCalls += Triple(taskId, path, resultPath)
             return onPoll(taskId, path, resultPath, maxWaitMs)

@@ -38,4 +38,14 @@ class AssistantDraftSnapshot(
         )
         return if (updated != base) updated else null
     }
+
+    /**
+     * 消费并推进基线实体：在点击「保存」或返回触发异步写库后，立刻把基线推进到已提交版本，
+     * 防止紧接着发生的 `onDispose` 在 Room 尚未回灌前再次提交同一份更新造成重复写库。
+     */
+    fun consumeUpdatedPersona(): PersonaEntity? {
+        val updated = updatedPersona() ?: return null
+        persona = updated
+        return updated
+    }
 }

@@ -98,3 +98,36 @@ private val STREAM_INTERRUPTION_PATTERN = Regex(
     "stream was reset|HTTP\\s*0\\b|ECONNRESET|connection reset|socket hang up|unexpected end of stream",
     RegexOption.IGNORE_CASE
 )
+
+/**
+ * 判断异常是否属于息屏/切网/NAT 断链引起的瞬时网络中断（不含服务端 4xx/5xx 业务响应）。
+ */
+internal fun isTransientNetworkDrop(error: Throwable): Boolean {
+    var cur: Throwable? = error
+    var depth = 0
+    while (cur != null && depth < 6) {
+        if (cur is com.mobileagent.net.ApiHttpException) return false
+        if (cur is java.net.UnknownHostException ||
+            cur is java.net.ConnectException ||
+            cur is java.net.SocketException ||
+            cur is java.net.NoRouteToHostException ||
+            cur is java.net.SocketTimeoutException
+        ) {
+            return true
+        }
+        cur = cur.cause
+        depth++
+    }
+    return false
+}
+
+/**
+ * 按异常类型计算重试退避：纯网络瞬断（息屏唤醒/Wi-Fi 切 5G）给更宽裕的恢复窗口（~1.2s/2.4s/4.8s），
+ * 其余可重试错误沿用既有 600ms 基准退避。
+ */
+internal fun retryDelayForErrorMs(attempt: Int, error: Throwable): Long =
+    if (isTransientNetworkDrop(error)) {
+        retryDelayMs(attempt, base = 1_200L, jitterMs = 400L)
+    } else {
+        retryDelayMs(attempt)
+    }

@@ -360,6 +360,14 @@ class AnthropicClient(
     override fun generateImage(prompt: String, model: String, size: String, path: String): ByteArray =
         throw IOException("Anthropic Claude API 不提供 images/generations 接口")
 
+    override fun generateImageDetailed(
+        prompt: String,
+        model: String,
+        size: String,
+        path: String,
+        options: ImageGenerationOptions
+    ): GeneratedImageResult = throw IOException("Anthropic Claude API 不提供 images/generations 接口")
+
     override fun generateVideo(
         prompt: String,
         model: String,
@@ -369,7 +377,14 @@ class AnthropicClient(
         resultPath: String,
         imageUrl: String,
         resolution: String,
-        ratio: String
+        ratio: String,
+        lastImageUrl: String,
+        negativePrompt: String,
+        referenceImages: List<String>,
+        audio: Boolean?,
+        promptExtend: Boolean?,
+        seed: Long?,
+        watermark: Boolean?
     ): ByteArray = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
 
     override fun submitVideoTask(
@@ -380,14 +395,22 @@ class AnthropicClient(
         path: String,
         imageUrl: String,
         resolution: String,
-        ratio: String
+        ratio: String,
+        lastImageUrl: String,
+        negativePrompt: String,
+        referenceImages: List<String>,
+        audio: Boolean?,
+        promptExtend: Boolean?,
+        seed: Long?,
+        watermark: Boolean?
     ): VideoSubmitResult = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
 
     override fun pollVideoTask(
         taskId: String,
         path: String,
         resultPath: String,
-        maxWaitMs: Long
+        maxWaitMs: Long,
+        model: String
     ): VideoPollResult = throw IOException("Anthropic Claude API 不提供 videos/generations 接口")
 
     private fun mapNonStreamResponse(root: JsonObject): NonStreamResponse {

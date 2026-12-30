@@ -645,4 +645,187 @@ class OpenAiClientVideoTest {
         val huge = parseDashScopeResolutionAndRatio("99999999999x99999999999")
         assertEquals("1080P", huge.resolution)
     }
+
+    @Test
+    fun `resolveVideoPollPath supports id and model placeholders together`() {
+        assertEquals(
+            "/agnesapi?video_id=vid_123&model_name=agnes-video-2.5-flash",
+            resolveVideoPollPath(
+                resolvedPath = "/videos",
+                resultPath = "/agnesapi?video_id={id}&model_name={model}",
+                taskId = "vid_123",
+                model = "agnes-video-2.5-flash"
+            )
+        )
+        assertEquals(
+            "https://api.agnes-ai.cn/agnesapi?video_id=vid_123&model_name=agnes-video-2.5-flash",
+            resolveVideoPollPath(
+                resolvedPath = "/videos",
+                resultPath = "https://api.agnes-ai.cn/agnesapi?video_id={id}&model_name={model}",
+                taskId = "vid_123",
+                model = "agnes-video-2.5-flash"
+            )
+        )
+    }
+
+    @Test
+    fun `resolveVideoUrl strips trailing v1 for agnesapi root query path`() {
+        assertEquals(
+            "https://api.agnes-ai.cn/agnesapi?video_id=vid_1&model_name=agnes-video-2.5-flash",
+            resolveVideoUrl(
+                "https://api.agnes-ai.cn/v1",
+                "/agnesapi?video_id=vid_1&model_name=agnes-video-2.5-flash"
+            )
+        )
+        assertEquals(
+            "https://api.agnes-ai.cn/v1/videos",
+            resolveVideoUrl("https://api.agnes-ai.cn/v1", "/videos")
+        )
+    }
+
+    @Test
+    fun `extractVideoTaskId prefers video_id over generic id`() {
+        val obj = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"id":"task_1","task_id":"task_1","video_id":"video_99","status":"queued"}"""
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals("video_99", extractVideoTaskId(obj))
+    }
+
+    @Test
+    fun `buildVideoSubmitPayload builds Agnes text and keyframe requests`() {
+        val textPayload = buildVideoSubmitPayload(
+            protocol = VideoProtocol.AGNES_VIDEO,
+            prompt = "mist over pines",
+            model = "agnes-video-2.5-flash",
+            size = "720x1280",
+            durationSeconds = 8,
+            imageUrl = ""
+        ).toString()
+        assertTrue(textPayload.contains("\"mode\":\"text\""))
+        assertTrue(textPayload.contains("\"seconds\":\"8\""))
+        assertTrue(textPayload.contains("\"size\":\"720P\""))
+        assertTrue(textPayload.contains("\"aspect_ratio\":\"9:16\""))
+        assertTrue(!textPayload.contains("\"first_frame\""))
+
+        val keyframePayload = buildVideoSubmitPayload(
+            protocol = VideoProtocol.AGNES_VIDEO,
+            prompt = "animate scene",
+            model = "agnes-video-2.5-flash",
+            size = "",
+            durationSeconds = 10,
+            imageUrl = "https://example.com/kf.png",
+            resolution = "",
+            ratio = "16:9"
+        ).toString()
+        assertTrue(keyframePayload.contains("\"mode\":\"keyframe\""))
+        assertTrue(keyframePayload.contains("\"first_frame\":\"https://example.com/kf.png\""))
+        assertTrue(keyframePayload.contains("\"seconds\":\"10\""))
+        assertTrue(keyframePayload.contains("\"size\":\"720P\""))
+        assertTrue(keyframePayload.contains("\"aspect_ratio\":\"16:9\""))
+    }
+
+    @Test
+    fun `generateVideo end-to-end Agnes submit poll metadata url and download`() {
+        val mp4Bytes = byteArrayOf(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70)
+        val (server, recorded, worker) = startMockServer(expectedRequests = 4) { index, _, port ->
+            when (index) {
+                0 -> MockResponse(200, """{"id":"task_1","task_id":"task_1","video_id":"video_777","status":"queued"}""")
+                1 -> MockResponse(200, """{"video_id":"video_777","status":"in_progress","progress":40}""")
+                2 -> MockResponse(200, """{"video_id":"video_777","status":"completed","progress":100,"metadata":{"url":"http://127.0.0.1:$port/cdn/result.mp4"}}""")
+                else -> MockResponse(200, "video/mp4", mp4Bytes)
+            }
+        }
+        try {
+            val client = OpenAiClient(
+                baseUrl = "http://127.0.0.1:${server.localPort}/v1",
+                apiKey = "test-key",
+                http = OkHttpClient()
+            ).apply { videoPollIntervalMs = 5L }
+            val result = client.generateVideo(
+                prompt = "bamboo rain",
+                model = "agnes-video-2.5-flash",
+                size = "720x1280",
+                durationSeconds = 5,
+                path = "/videos",
+                resultPath = ""
+            )
+            assertArrayEquals(mp4Bytes, result)
+            worker.join(3000)
+
+            assertEquals("/v1/videos", recorded[0].path)
+            assertTrue(recorded[0].body.contains("\"mode\":\"text\""))
+            assertTrue(recorded[0].body.contains("\"seconds\":\"5\""))
+            assertTrue(recorded[0].body.contains("\"size\":\"720P\""))
+            assertTrue(recorded[0].body.contains("\"aspect_ratio\":\"9:16\""))
+            assertEquals("/agnesapi?video_id=video_777&model_name=agnes-video-2.5-flash", recorded[1].path)
+            assertEquals("/agnesapi?video_id=video_777&model_name=agnes-video-2.5-flash", recorded[2].path)
+            assertEquals("/cdn/result.mp4", recorded[3].path)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `buildVideoSubmitPayload supports lastImageUrl and negativePrompt across protocols`() {
+        // 1. Agnes keyframe with both first_frame and last_frame (and does not emit negative_prompt)
+        val agnes = buildVideoSubmitPayload(
+            protocol = VideoProtocol.AGNES_VIDEO,
+            prompt = "smooth transition",
+            model = "agnes-video-2.5-flash",
+            size = "720P",
+            durationSeconds = 10,
+            imageUrl = "https://example.com/start.png",
+            lastImageUrl = "https://example.com/end.png",
+            negativePrompt = "blurry"
+        ).toString()
+        assertTrue(agnes.contains("\"mode\":\"keyframe\""))
+        assertTrue(agnes.contains("\"first_frame\":\"https://example.com/start.png\""))
+        assertTrue(agnes.contains("\"last_frame\":\"https://example.com/end.png\""))
+        assertTrue(!agnes.contains("\"negative_prompt\""))
+
+        // 2. DashScope Wan 3.0 media array with first_frame + last_frame + input.negative_prompt
+        val wan3 = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "ink clouds",
+            model = "wan3.0-video",
+            size = "720x1280",
+            durationSeconds = 5,
+            imageUrl = "https://example.com/first.png",
+            lastImageUrl = "https://example.com/last.png",
+            negativePrompt = "low quality, watermark"
+        ).toString()
+        assertTrue(wan3.contains("\"type\":\"first_frame\",\"url\":\"https://example.com/first.png\""))
+        assertTrue(wan3.contains("\"type\":\"last_frame\",\"url\":\"https://example.com/last.png\""))
+        assertTrue(wan3.contains("\"negative_prompt\":\"low quality, watermark\""))
+
+        // 3. DashScope legacy KF2V uses first_frame_url + last_frame_url
+        val legacyKf2v = buildVideoSubmitPayload(
+            protocol = VideoProtocol.DASHSCOPE_NATIVE,
+            prompt = "morph",
+            model = "wanx2.1-kf2v-plus",
+            size = "",
+            durationSeconds = 5,
+            imageUrl = "https://example.com/a.png",
+            lastImageUrl = "https://example.com/b.png",
+            negativePrompt = "distorted"
+        ).toString()
+        assertTrue(legacyKf2v.contains("\"first_frame_url\":\"https://example.com/a.png\""))
+        assertTrue(legacyKf2v.contains("\"last_frame_url\":\"https://example.com/b.png\""))
+        assertTrue(legacyKf2v.contains("\"negative_prompt\":\"distorted\""))
+
+        // 4. OpenAI compat passes last_image_url and negative_prompt
+        val compat = buildVideoSubmitPayload(
+            protocol = VideoProtocol.OPENAI_COMPAT,
+            prompt = "test",
+            model = "custom-video",
+            size = "1280x720",
+            durationSeconds = 5,
+            imageUrl = "https://example.com/1.png",
+            lastImageUrl = "https://example.com/2.png",
+            negativePrompt = "noise"
+        ).toString()
+        assertTrue(compat.contains("\"image_url\":\"https://example.com/1.png\""))
+        assertTrue(compat.contains("\"last_image_url\":\"https://example.com/2.png\""))
+        assertTrue(compat.contains("\"negative_prompt\":\"noise\""))
+    }
 }

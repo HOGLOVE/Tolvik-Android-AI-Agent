@@ -600,4 +600,25 @@ class RunBlocksTest {
         // 完成态副行仍为 null（语义未变，思考片段不进完成态副行）
         assertNull(RunFold.subtitle(withThinking, RunFoldPhase.DONE, foldLabels()))
     }
+
+    @Test
+    fun `历史无工具过渡轮不会在后续工具轮运行期间被拽成最终回答反复闪现`() {
+        val r1 = round(1, calls = listOf(call(1)), content = "第一步")
+        val r2OldText = round(2, calls = emptyList(), content = "G0.5 剧本已写完，等待确认", reasoning = "思考中", reasoningMs = 8400L)
+        val r3RunningTool = round(3, calls = listOf(call(3)), content = "重新渲染分片")
+        val r4StreamingPlaceholder = round(4, calls = emptyList(), content = "")
+
+        // 状态 A：r3 正在执行工具 -> finalRound 必须为 null，r2 留在 blocks 中
+        val layoutRunningTool = RunBlocks.split(listOf(r1, r2OldText, r3RunningTool), running = true)
+        assertNull("工具轮执行中不应把历史无工具轮当成最终回答", layoutRunningTool.finalRound)
+        assertTrue(layoutRunningTool.blocks.flatMap { it.rounds }.any { it.message.id == 2L })
+
+        // 状态 B：进入下一步，插入空流式占位 r4 -> blocks 仍保留 r1/r2/r3，r2 不会消失或跳位
+        val layoutStreamingNext = RunBlocks.split(listOf(r1, r2OldText, r3RunningTool, r4StreamingPlaceholder), running = true)
+        assertEquals(4L, layoutStreamingNext.finalRound?.message?.id)
+        assertEquals(
+            layoutRunningTool.blocks.flatMap { it.rounds }.map { it.message.id },
+            layoutStreamingNext.blocks.flatMap { it.rounds }.map { it.message.id }
+        )
+    }
 }

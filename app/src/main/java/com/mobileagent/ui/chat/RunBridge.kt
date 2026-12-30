@@ -24,6 +24,9 @@ object RunBridge {
         stopHandler = null
     }
 
+    /** 当前是否存在活跃对话任务（用于退后台时决定是否保持 Shizuku 等设备通道）。 */
+    fun hasActiveRuns(): Boolean = stopHandler != null
+
     /** @return true 表示已经有人接手；false 时调用方应退回「只撤销通知」。 */
     fun requestStop(sessionId: Long): Boolean {
         val handler = stopHandler ?: return false

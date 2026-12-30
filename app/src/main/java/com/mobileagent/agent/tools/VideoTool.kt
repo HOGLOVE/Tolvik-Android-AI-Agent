@@ -12,6 +12,7 @@ import com.mobileagent.model.Attachment
 import com.mobileagent.model.ProviderPreset
 import com.mobileagent.model.ToolResult
 import com.mobileagent.net.ApiHttpException
+import com.mobileagent.net.AGNES_DEFAULT_RESULT_PATH
 import com.mobileagent.net.DASHSCOPE_DEFAULT_RESULT_PATH
 import com.mobileagent.net.OpenAiClient
 import com.mobileagent.net.VideoPollResult
@@ -25,11 +26,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.ByteArrayOutputStream
@@ -55,7 +59,7 @@ class VideoTool(
 
     override val name = "generate_video"
     override val description =
-        "根据文字描述（可选参考图）生成视频，保存到工作区 videos/ 目录并直接附到会话中播放；" +
+        "根据文字描述（可选首帧图、尾帧图、多参考图、负面提示词、原生音频、随机种子等）生成视频，保存到工作区 videos/ 目录并直接附到会话中播放；" +
             "需先在 设置 → 默认模型 → 视频模型 里指定模型（支持 OpenAI/智谱 与阿里云 DashScope 原生协议）。" +
             "若供应商拒绝 size/duration 可留空；支持 wait=false 异步提交返回 task_id，或传 task_id 续查已提交任务。"
 
@@ -84,7 +88,38 @@ class VideoTool(
         }
         putJsonObject("image_url") {
             put("type", "string")
-            put("description", "可选参考图（图生视频）：支持 http(s) 图片链接或工作区相对路径（png/jpeg/jpg/webp，不超过 5MB，超 1MB 将自动压缩）")
+            put("description", "可选首帧参考图（图生视频/首尾帧）：支持 http(s) 图片链接或工作区相对路径（png/jpeg/jpg/webp，不超过 5MB，超 1MB 将自动压缩）")
+        }
+        putJsonObject("last_image_url") {
+            put("type", "string")
+            put("description", "可选尾帧参考图（首尾帧视频生成，支持 Agnes/DashScope Wan3.0/Wan2.7/KF2V 等）：支持 http(s) 图片链接或工作区相对路径（png/jpeg/jpg/webp，不超过 5MB，超 1MB 将自动压缩）")
+        }
+        putJsonObject("negative_prompt") {
+            put("type", "string")
+            put("description", "可选负面提示词（不希望出现的画面元素，如模糊、变形、水印；DashScope 与通用协议支持，不支持的供应商会自动忽略或降级）")
+        }
+        putJsonObject("reference_images") {
+            put("type", "array")
+            put("description", "可选多参考图列表（最多 5 张，用于角色/主体/画风一致性参考视频，如 Agnes reference 模式或 DashScope R2V）：支持 http(s) 链接或工作区相对路径")
+            putJsonObject("items") {
+                put("type", "string")
+            }
+        }
+        putJsonObject("audio") {
+            put("type", "boolean")
+            put("description", "可选是否生成原生伴音/音效（DashScope Wan3.0/2.6 等音画同步模型支持）")
+        }
+        putJsonObject("prompt_extend") {
+            put("type", "boolean")
+            put("description", "可选是否开启供应商自动扩写提示词（DashScope 默认 true，需严格按分镜描述生成时设为 false）")
+        }
+        putJsonObject("seed") {
+            put("type", "integer")
+            put("description", "可选随机种子（用于复现或微调镜头运动）")
+        }
+        putJsonObject("watermark") {
+            put("type", "boolean")
+            put("description", "可选是否添加供应商水印（设为 false 可尝试去水印）")
         }
         putJsonObject("task_id") {
             put("type", "string")
@@ -111,6 +146,17 @@ class VideoTool(
         val ratio = args.stringArg("ratio").trim()
         val duration = (args["duration"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
         val rawImageUrl = args.stringArg("image_url").trim()
+        val rawLastImageUrl = args.stringArg("last_image_url").trim()
+        val negativePrompt = args.stringArg("negative_prompt").trim()
+        val rawReferenceImages = when (val arr = args["reference_images"]) {
+            is JsonArray -> arr.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            is JsonPrimitive -> listOfNotNull(arr.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
+            else -> emptyList()
+        }.distinct().take(5)
+        val audio = (args["audio"] as? JsonPrimitive)?.booleanOrNull
+        val promptExtend = (args["prompt_extend"] as? JsonPrimitive)?.booleanOrNull
+        val seed = (args["seed"] as? JsonPrimitive)?.longOrNull
+        val watermark = (args["watermark"] as? JsonPrimitive)?.booleanOrNull
         val wait = (args["wait"] as? JsonPrimitive)?.booleanOrNull ?: true
         val customName = args.stringArg("name").trim()
 
@@ -134,8 +180,57 @@ class VideoTool(
                 },
                 compressImage = imageCompressor
             ).getOrElse { e ->
-                return@withContext ToolResult.error("读取视频参考图失败：${e.message}")
+                return@withContext ToolResult.error("读取视频首帧参考图失败：${e.message}")
             }
+        }
+        val resolvedLastImageUrl = if (resumeTaskId.isNotEmpty() || rawLastImageUrl.isBlank()) {
+            ""
+        } else {
+            resolveVideoImageUrl(
+                rawImageUrl = rawLastImageUrl,
+                readWorkspaceBytes = { relPath ->
+                    workspace.localPath(relPath)?.let { lp ->
+                        val f = File(lp)
+                        if (f.isFile && f.length() > VIDEO_IMAGE_MAX_BYTES) {
+                            val mb = String.format(Locale.ROOT, "%.2f", f.length() / (1024.0 * 1024.0))
+                            return@resolveVideoImageUrl Result.failure(
+                                IllegalArgumentException("尾帧参考图过大（${mb} MB），不能超过 5 MB")
+                            )
+                        }
+                    }
+                    workspace.readBytesCapped(relPath, VIDEO_IMAGE_MAX_BYTES.toLong())
+                },
+                compressImage = imageCompressor
+            ).getOrElse { e ->
+                return@withContext ToolResult.error("读取视频尾帧参考图失败：${e.message}")
+            }
+        }
+        val resolvedReferenceImages = if (resumeTaskId.isNotEmpty() || rawReferenceImages.isEmpty()) {
+            emptyList()
+        } else {
+            val resolvedList = mutableListOf<String>()
+            for (rawRef in rawReferenceImages) {
+                val resolved = resolveVideoImageUrl(
+                    rawImageUrl = rawRef,
+                    readWorkspaceBytes = { relPath ->
+                        workspace.localPath(relPath)?.let { lp ->
+                            val f = File(lp)
+                            if (f.isFile && f.length() > VIDEO_IMAGE_MAX_BYTES) {
+                                val mb = String.format(Locale.ROOT, "%.2f", f.length() / (1024.0 * 1024.0))
+                                return@resolveVideoImageUrl Result.failure(
+                                    IllegalArgumentException("参考图过大（${mb} MB），不能超过 5 MB")
+                                )
+                            }
+                        }
+                        workspace.readBytesCapped(relPath, VIDEO_IMAGE_MAX_BYTES.toLong())
+                    },
+                    compressImage = imageCompressor
+                ).getOrElse { e ->
+                    return@withContext ToolResult.error("读取视频参考图失败（$rawRef）：${e.message}")
+                }
+                if (resolved.isNotBlank()) resolvedList += resolved
+            }
+            resolvedList
         }
 
         val runSettings = settingsProvider()
@@ -158,7 +253,8 @@ class VideoTool(
             configuredPath = targetCfg?.videoResultPath,
             providerId = ok.settings.providerId,
             videoBaseUrl = targetCfg?.videoBaseUrl.orEmpty(),
-            videoApiPath = videoPath
+            videoApiPath = videoPath,
+            model = videoSettings.model
         )
         val model = videoSettings.model
         val client = clientFactory(videoSettings)
@@ -169,7 +265,8 @@ class VideoTool(
                     return@runInterruptible client.pollVideoTask(
                         taskId = resumeTaskId,
                         path = videoPath,
-                        resultPath = videoResultPath
+                        resultPath = videoResultPath,
+                        model = model
                     )
                 }
                 val submitted = submitWithParamFallback(
@@ -181,7 +278,14 @@ class VideoTool(
                     videoPath = videoPath,
                     resolvedImageUrl = resolvedImageUrl,
                     resolution = resolution,
-                    ratio = ratio
+                    ratio = ratio,
+                    resolvedLastImageUrl = resolvedLastImageUrl,
+                    negativePrompt = negativePrompt,
+                    referenceImages = resolvedReferenceImages,
+                    audio = audio,
+                    promptExtend = promptExtend,
+                    seed = seed,
+                    watermark = watermark
                 )
                 when (submitted) {
                     is VideoSubmitResult.Immediate -> VideoPollResult.Completed(submitted.bytes)
@@ -192,7 +296,8 @@ class VideoTool(
                             client.pollVideoTask(
                                 taskId = submitted.taskId,
                                 path = videoPath,
-                                resultPath = videoResultPath
+                                resultPath = videoResultPath,
+                                model = model
                             )
                         }
                     }
@@ -261,27 +366,71 @@ internal fun submitWithParamFallback(
     videoPath: String,
     resolvedImageUrl: String,
     resolution: String = "",
-    ratio: String = ""
+    ratio: String = "",
+    resolvedLastImageUrl: String = "",
+    negativePrompt: String = "",
+    referenceImages: List<String> = emptyList(),
+    audio: Boolean? = null,
+    promptExtend: Boolean? = null,
+    seed: Long? = null,
+    watermark: Boolean? = null
 ): VideoSubmitResult {
     val hasVisualSpec = size.isNotBlank() || resolution.isNotBlank() || ratio.isNotBlank()
+    val hasExtendedOptional = audio != null || promptExtend != null || seed != null || watermark != null
+    fun call(
+        s: String = size,
+        d: Int? = duration,
+        res: String = resolution,
+        rat: String = ratio,
+        neg: String = negativePrompt,
+        aud: Boolean? = audio,
+        ext: Boolean? = promptExtend,
+        sd: Long? = seed,
+        wm: Boolean? = watermark
+    ): VideoSubmitResult = client.submitVideoTask(
+        prompt = prompt,
+        model = model,
+        size = s,
+        durationSeconds = d,
+        path = videoPath,
+        imageUrl = resolvedImageUrl,
+        resolution = res,
+        ratio = rat,
+        lastImageUrl = resolvedLastImageUrl,
+        negativePrompt = neg,
+        referenceImages = referenceImages,
+        audio = aud,
+        promptExtend = ext,
+        seed = sd,
+        watermark = wm
+    )
+
     try {
-        return client.submitVideoTask(prompt, model, size, duration, videoPath, resolvedImageUrl, resolution, ratio)
+        return call()
     } catch (e: Throwable) {
         if (hasVisualSpec && (isVideoSizeRejectedError(e) || isVideoParamRejectedError(e))) {
             AppLog.info("video", "分辨率/画幅参数(size=$size, resolution=$resolution, ratio=$ratio)被供应商拒绝，去掉后重试一次：${e.message}")
             try {
-                return client.submitVideoTask(prompt, model, "", duration, videoPath, resolvedImageUrl, "", "")
+                return call(s = "", res = "", rat = "")
             } catch (e2: Throwable) {
                 if (duration != null && isVideoParamRejectedError(e2)) {
                     AppLog.info("video", "duration=$duration 仍被供应商拒绝，同时去掉分辨率与 duration 重试：${e2.message}")
-                    return client.submitVideoTask(prompt, model, "", null, videoPath, resolvedImageUrl, "", "")
+                    return call(s = "", d = null, res = "", rat = "")
+                }
+                if ((negativePrompt.isNotBlank() || hasExtendedOptional) && isVideoParamRejectedError(e2)) {
+                    AppLog.info("video", "扩展参数仍被供应商拒绝，剥离扩展参数后重试：${e2.message}")
+                    return call(s = "", res = "", rat = "", neg = "", aud = null, ext = null, sd = null, wm = null)
                 }
                 throw e2
             }
         }
         if (duration != null && isVideoParamRejectedError(e)) {
             AppLog.info("video", "duration=$duration 被供应商拒绝，去掉 duration 重试一次：${e.message}")
-            return client.submitVideoTask(prompt, model, size, null, videoPath, resolvedImageUrl, resolution, ratio)
+            return call(d = null)
+        }
+        if ((negativePrompt.isNotBlank() || hasExtendedOptional) && isVideoParamRejectedError(e)) {
+            AppLog.info("video", "扩展参数(negative_prompt/audio/prompt_extend/seed/watermark)被供应商拒绝，去掉后重试一次：${e.message}")
+            return call(neg = "", aud = null, ext = null, sd = null, wm = null)
         }
         throw e
     }
@@ -350,15 +499,14 @@ internal fun resolveVideoResultPathTemplate(
     configuredPath: String?,
     providerId: String,
     videoBaseUrl: String = "",
-    videoApiPath: String = ""
+    videoApiPath: String = "",
+    model: String = ""
 ): String =
     configuredPath?.trim()?.takeIf { it.isNotBlank() }
-        ?: if (detectVideoProtocol(videoApiPath) == VideoProtocol.DASHSCOPE_NATIVE) {
-            DASHSCOPE_DEFAULT_RESULT_PATH
-        } else if (videoBaseUrl.isNotBlank()) {
-            ""
-        } else {
-            ProviderPreset.byId(providerId).videoResultPath
+        ?: when (detectVideoProtocol(videoApiPath, model)) {
+            VideoProtocol.DASHSCOPE_NATIVE -> DASHSCOPE_DEFAULT_RESULT_PATH
+            VideoProtocol.AGNES_VIDEO -> AGNES_DEFAULT_RESULT_PATH
+            VideoProtocol.OPENAI_COMPAT -> if (videoBaseUrl.isNotBlank()) "" else ProviderPreset.byId(providerId).videoResultPath
         }
 
 /**
@@ -387,7 +535,14 @@ internal fun isVideoParamRejectedError(error: Throwable): Boolean {
         msg.contains("时长") ||
         msg.contains("秒数") ||
         msg.contains("1214") ||
-        msg.contains("InvalidParameter", ignoreCase = true)
+        msg.contains("InvalidParameter", ignoreCase = true) ||
+        msg.contains("negative_prompt", ignoreCase = true) ||
+        msg.contains("prompt_extend", ignoreCase = true) ||
+        msg.contains("watermark", ignoreCase = true) ||
+        msg.contains("audio", ignoreCase = true) ||
+        msg.contains("seed", ignoreCase = true) ||
+        msg.contains("unknown field", ignoreCase = true) ||
+        msg.contains("unrecognized", ignoreCase = true)
 }
 
 /**
@@ -469,7 +624,10 @@ internal fun resolveVideoImageUrl(
     }
     if (trimmed.startsWith("data:image/", ignoreCase = true)) {
         val commaIdx = trimmed.indexOf(',')
-        if (commaIdx > 0 && trimmed.substring(0, commaIdx).contains(";base64", ignoreCase = true)) {
+        if (commaIdx <= 0 || commaIdx >= trimmed.length - 1) {
+            return Result.failure(IllegalArgumentException("无效的 data:image URI（缺少数据载荷）"))
+        }
+        if (trimmed.substring(0, commaIdx).contains(";base64", ignoreCase = true)) {
             val payload = trimmed.substring(commaIdx + 1).filterNot { it.isWhitespace() }
             val padding = when {
                 payload.endsWith("==") -> 2
@@ -481,6 +639,8 @@ internal fun resolveVideoImageUrl(
                 val mb = String.format(Locale.ROOT, "%.2f", estimatedBytes / (1024.0 * 1024.0))
                 return Result.failure(IllegalArgumentException("参考图过大（约 ${mb} MB），不能超过 5 MB"))
             }
+        } else if (trimmed.length > VIDEO_IMAGE_MAX_BYTES) {
+            return Result.failure(IllegalArgumentException("参考图 data URI 过大，不能超过 5 MB"))
         }
         return Result.success(trimmed)
     }

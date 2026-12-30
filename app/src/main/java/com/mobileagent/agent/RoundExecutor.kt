@@ -630,12 +630,17 @@ internal class RoundExecutor(
                 // A2：流式响应一旦已经收到任意增量（正文或 reasoning），任何中途异常都不再重发，
                 // 直接落错，避免重试导致 UI 重复输出。
                 if (hadPartialDelta) throw e
+                val effectiveMaxRetries = if (isTransientNetworkDrop(e)) {
+                    MAX_NETWORK_DROP_RETRIES
+                } else {
+                    MAX_REQUEST_RETRIES
+                }
                 when (val decision = nextAttempt(
                     attempt = progress.attempt,
                     modelIndex = progress.modelIndex,
                     modelCount = models.size,
                     totalRequests = totalRequests,
-                    maxRetries = MAX_REQUEST_RETRIES,
+                    maxRetries = effectiveMaxRetries,
                     maxTotalRequests = MAX_TOTAL_REQUESTS
                 )) {
                     is RetryDecision.Retry -> {
@@ -644,7 +649,7 @@ internal class RoundExecutor(
                             RequestTracer.recordFailed(traceRequestId, classifyRequestError(e), sanitizeTraceText(e.message))
                         }
                         AppLog.error("agent", "请求失败，第 ${progress.attempt} 次重试：${e.message ?: e::class.simpleName}")
-                        delay(retryDelayMs(progress.attempt))
+                        delay(retryDelayForErrorMs(progress.attempt, e))
                     }
 
                     is RetryDecision.SwitchModel -> {
@@ -828,6 +833,7 @@ internal class RoundExecutor(
     private companion object {
         const val STREAM_PERSIST_INTERVAL_MS = 120L
         const val MAX_REQUEST_RETRIES = 2
+        const val MAX_NETWORK_DROP_RETRIES = 3
         const val MAX_TOTAL_REQUESTS = 4
     }
 

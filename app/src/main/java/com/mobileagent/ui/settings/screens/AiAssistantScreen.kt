@@ -46,8 +46,6 @@ import com.mobileagent.model.AppSettings
 import com.mobileagent.model.LocalWorkspace
 import com.mobileagent.model.MemoryEntity
 import com.mobileagent.model.ModelOption
-import com.mobileagent.model.PERSONA_MEMORY_GLOBAL_ONLY
-import com.mobileagent.model.PERSONA_MEMORY_OFF
 import com.mobileagent.model.PersonaEntity
 import com.mobileagent.model.StoredWorkspace
 import com.mobileagent.ui.common.LocalImage
@@ -160,16 +158,10 @@ fun AiAssistantScreen(
                         onOpen = { showDefault = true }
                     )
                     personas.forEach { persona ->
-                        val memBadge = when (persona.normalizedMemoryMode()) {
-                            PERSONA_MEMORY_OFF -> stringResource(R.string.asst_memory_status_off)
-                            PERSONA_MEMORY_GLOBAL_ONLY -> stringResource(R.string.asst_memory_status_global)
-                            else -> null
-                        }
                         PersonaRow(
                             name = persona.name,
                             avatarPath = persona.avatarPath,
                             active = persona.id == activeId,
-                            memoryBadge = memBadge,
                             onClick = { onSetActive(persona.id) },
                             onOpen = { detailId = persona.id }
                         )
@@ -216,7 +208,6 @@ private fun PersonaRow(
     name: String,
     avatarPath: String?,
     active: Boolean,
-    memoryBadge: String? = null,
     onClick: () -> Unit,
     onOpen: (() -> Unit)?
 ) {
@@ -243,21 +234,14 @@ private fun PersonaRow(
                     Icon(Icons.Default.Psychology, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Column(
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                )
-                if (memoryBadge != null) {
-                    StatusBadge(text = memoryBadge, accent = false)
-                }
-            }
+                    .padding(start = 12.dp)
+            )
             if (active) {
                 StatusBadge(text = stringResource(R.string.workspace_picker_current), accent = true)
             } else {

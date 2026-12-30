@@ -560,6 +560,17 @@ internal fun ToolBlockSection(
     val title = if (subAgentSuffix != null) "$baseTitle · $subAgentSuffix" else baseTitle
     val subLine = RunFold.subtitle(block, phase, labels)
 
+    if (block.calls.isEmpty() && phase == RunFoldPhase.DONE && totalSubAgents == 0) {
+        // 无工具调用的中间过渡轮（例如 NUDGE_RETRY 阶段汇报）：按时间序直接展示其思考与叙述，不画「0 次工具」空折叠栏
+        Column(modifier = Modifier.fillMaxWidth()) {
+            block.rounds.forEachIndexed { idx, round ->
+                if (idx > 0) Spacer(modifier = Modifier.height(Spacing.sm))
+                renderRound(round, false, true)
+            }
+        }
+        return
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         // 阶段首轮的叙述直接露在折叠头上方：先说明要做什么，再看这一组步骤
         block.leadNarration?.let { lead ->

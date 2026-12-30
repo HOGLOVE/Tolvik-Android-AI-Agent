@@ -104,8 +104,9 @@ internal object ToolSchemaGroups {
         ),
         GROUP_MEDIA_GEN to listOf(
             "生图", "画一", "画个", "画幅", "画张", "作图", "绘图", "出图", "生成图", "生成图片", "生成一张", "制作图片", "配图", "插画", "海报",
-            "文生图", "generate image", "draw ", "illustration", "poster", "generate_image",
-            "生视频", "生成视频", "图生视频", "文生视频", "做个视频", "制作视频", "拍个视频", "视频生成", "generate video", "generate_video"
+            "文生图", "图生图", "改图", "修图", "多图融合", "image to image", "generate image", "draw ", "illustration", "poster", "generate_image",
+            "生视频", "生成视频", "图生视频", "文生视频", "首尾帧", "首帧", "尾帧", "参考图视频", "做个视频", "制作视频", "拍个视频", "视频生成",
+            "image-to-video", "first frame", "last frame", "generate video", "generate_video"
         ),
         GROUP_ROLE_UTILS to listOf(
             "翻译", "译成", "译为", "英译中", "中译英", "translate", "translation", "translate_text",

@@ -1213,7 +1213,7 @@
     <string name="ext_enabled_mcp_heading">MCP 服务</string>
     <string name="ext_enabled_plugins_heading">插件</string>
     <string name="prov_video_result_path">生视频结果查询路径</string>
-    <string name="prov_video_result_path_hint">留空 = &lt;生视频 API 路径&gt;/{id}；支持 {id} 占位，按相对 Base URL 的路径填写</string>
+    <string name="prov_video_result_path_hint">留空 = &lt;生视频 API 路径&gt;/{id}；支持 {id}、{model} 占位，也支持同域名完整 https:// 地址</string>
     <string name="budget_view_stats">详细统计</string>
     <string name="mp_favorites_group">收藏</string>
 </resources>

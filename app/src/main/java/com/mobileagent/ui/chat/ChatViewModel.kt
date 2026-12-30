@@ -360,9 +360,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // 会话会一直卡在「执行中…」，后续消息全部被送进队列。定时巡检并把超时会话复位。
         // viewModelScope 随 ViewModel 销毁自动取消，无需手动收尾。
         viewModelScope.launch {
+            var lastTickAt = monotonicNowMs()
             while (true) {
                 delay(WATCHDOG_CHECK_INTERVAL_MS)
-                watchdogTick()
+                val now = monotonicNowMs()
+                watchdogTick(nowMs = now, prevTickAtMs = lastTickAt)
+                lastTickAt = now
             }
         }
         viewModelScope.launch {
@@ -591,6 +594,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         taskStateJob?.cancel()
         val override = _state.value.sessions.firstOrNull { it.id == id }?.runOverride
             ?: SessionOverride.NONE
+        val targetRunning = runs.isRunning(id)
+        val streamSnapshot = if (targetRunning) streamController.snapshotFor(id) else SessionStreamSnapshot()
         _state.update {
             it.copy(
                 sessionId = id,
@@ -600,17 +605,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 taskSteps = emptyList(),
                 // 会话级运行配置跟着会话走：不重算会把上一个会话的模型/思考档带过来。
                 sessionOverride = override,
-                // 三件会话级状态按新会话重算：是否在跑、待确认浮层、当前轮次。
-                // 不重算的话，切到别的会话会看到上一个会话的「停止键」或别人的确认浮层。
-                running = runs.isRunning(id),
+                // 会话级运行状态按目标会话快照恢复：切回后台仍在执行的会话时不丢失轮次、运行工具与思考草稿。
+                running = targetRunning,
                 lockedWorkspaceName = runWorkspaceNames[id],
                 pendingConfirmation = runs.pendingFor(id),
-                currentRound = 0,
-                maxRounds = 0,
-                runningTool = null,
+                currentRound = streamSnapshot.currentRound,
+                maxRounds = streamSnapshot.maxRounds,
+                runningTool = streamSnapshot.runningTool,
                 nativeToolProgress = null,
-                thinkingDraft = "",
-                thinkingStreaming = false,
+                thinkingDraft = streamSnapshot.thinkingDraft,
+                thinkingStreaming = streamSnapshot.thinkingStreaming,
                 thinkingMs = null
             )
         }
@@ -1317,6 +1321,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val workspaceAtStart = payload.workspace ?: locator.workspaceProvider.current()
         val workspaceNameAtStart = payload.workspaceName ?: resolveWorkspaceName(baseSettings)
         try {
+            // 立即注册停止桥并拉起前台保活服务（持有 PARTIAL_WAKE_LOCK + WifiLock），
+            // 确保首轮刚发出去用户立刻退后台/息屏也不会被冻结断网。
+            RunBridge.register { sid -> viewModelScope.launch { cancelSessionRun(sid) } }
+            ChatKeepAliveService.start(app)
             // 看门狗起点：刚占位、首个事件还没到时要按「活跃」算，不能一上来就被判僵死
             lastEventAtMs[targetSession] = monotonicNowMs()
             runPersonaIds[targetSession] = payload.personaId
@@ -1360,6 +1368,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             runPersonaIds.remove(targetSession)
             runWorkspaceNames.remove(targetSession)
             runs.release(targetSession)
+            if (runs.size == 0) {
+                RunBridge.unregister()
+                ChatKeepAliveService.stop(app)
+            }
             syncRunning()
             throw t
         }
@@ -1473,7 +1485,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // 挂起的待确认工具必须给答复：只 cancel job 的话，AgentRunner 里那个
         // suspendCancellableCoroutine 有可能拖到取消传递完成才结束，界面会先卡在浮层上。
         val pending = runs.clearPending(sessionId) ?: _state.value.pendingConfirmation
-        if (sessionId != null) runs.cancel(sessionId)
+        if (sessionId != null) {
+            runs.cancel(sessionId)
+            streamController.clearSession(sessionId)
+        }
         pending?.respond?.invoke(ToolDecision.DENY)
         // 光清 state 不够：子代理卡片来自 runner 侧的进程级 StateFlow，收集器下一帧就会把
         // 停止前的终态卡片写回来。先清掉 runner 侧的终态 run，再清 state。
@@ -1489,6 +1504,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 runningTool = null,
                 nativeToolProgress = null,
                 currentRound = 0,
+                thinkingDraft = "",
+                thinkingStreaming = false,
+                thinkingMs = null,
                 subAgentRuns = if (sessionId == null) emptyList() else it.subAgentRuns.filterNot { r -> r.sessionId == sessionId },
                 error = if (queueContinues) str(R.string.composer_queue_continues) else it.error
             )
@@ -2026,8 +2044,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * 僵死巡检：对每个仍在运行的会话，若距离最后一次 AgentEvent 已超过
      * [WATCHDOG_IDLE_TIMEOUT_MS]，强制取消并复位它的运行态。
      */
-    private fun watchdogTick(nowMs: Long = monotonicNowMs()) {
-        val stale = runs.runningSessionIds().filter { sid ->
+    private fun watchdogTick(
+        nowMs: Long = monotonicNowMs(),
+        prevTickAtMs: Long = 0L
+    ) {
+        val runningIds = runs.runningSessionIds()
+        if (runningIds.isEmpty()) return
+        if (shouldGrantFreezeGrace(prevTickAtMs, nowMs)) {
+            AppLog.info(
+                "chat",
+                "看门狗：检测到巡检间隔异常拉长（${nowMs - prevTickAtMs}ms），判定为后台冻结恢复，为 ${runningIds.size} 个运行中会话刷新一次宽限心跳"
+            )
+            runningIds.forEach { sid -> lastEventAtMs[sid] = nowMs }
+            return
+        }
+        val stale = runningIds.filter { sid ->
             // 等待用户确认工具调用期间不应计为网络僵死。
             if (runs.pendingFor(sid) != null) return@filter false
             val last = lastEventAtMs[sid]

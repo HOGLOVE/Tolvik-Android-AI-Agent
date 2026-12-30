@@ -244,6 +244,16 @@ internal class ApiKeyPoolClient(
     override fun generateImage(prompt: String, model: String, size: String, path: String): ByteArray =
         withKeyLease { it.generateImage(prompt, model, size, path) }
 
+    override fun generateImageDetailed(
+        prompt: String,
+        model: String,
+        size: String,
+        path: String,
+        options: ImageGenerationOptions
+    ): GeneratedImageResult = withKeyLease {
+        it.generateImageDetailed(prompt, model, size, path, options)
+    }
+
     override fun generateVideo(
         prompt: String,
         model: String,
@@ -253,9 +263,33 @@ internal class ApiKeyPoolClient(
         resultPath: String,
         imageUrl: String,
         resolution: String,
-        ratio: String
+        ratio: String,
+        lastImageUrl: String,
+        negativePrompt: String,
+        referenceImages: List<String>,
+        audio: Boolean?,
+        promptExtend: Boolean?,
+        seed: Long?,
+        watermark: Boolean?
     ): ByteArray = withKeyLease {
-        it.generateVideo(prompt, model, size, durationSeconds, path, resultPath, imageUrl, resolution, ratio)
+        it.generateVideo(
+            prompt = prompt,
+            model = model,
+            size = size,
+            durationSeconds = durationSeconds,
+            path = path,
+            resultPath = resultPath,
+            imageUrl = imageUrl,
+            resolution = resolution,
+            ratio = ratio,
+            lastImageUrl = lastImageUrl,
+            negativePrompt = negativePrompt,
+            referenceImages = referenceImages,
+            audio = audio,
+            promptExtend = promptExtend,
+            seed = seed,
+            watermark = watermark
+        )
     }
 
     override fun submitVideoTask(
@@ -266,18 +300,42 @@ internal class ApiKeyPoolClient(
         path: String,
         imageUrl: String,
         resolution: String,
-        ratio: String
+        ratio: String,
+        lastImageUrl: String,
+        negativePrompt: String,
+        referenceImages: List<String>,
+        audio: Boolean?,
+        promptExtend: Boolean?,
+        seed: Long?,
+        watermark: Boolean?
     ): VideoSubmitResult = withKeyLease {
-        it.submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl, resolution, ratio)
+        it.submitVideoTask(
+            prompt = prompt,
+            model = model,
+            size = size,
+            durationSeconds = durationSeconds,
+            path = path,
+            imageUrl = imageUrl,
+            resolution = resolution,
+            ratio = ratio,
+            lastImageUrl = lastImageUrl,
+            negativePrompt = negativePrompt,
+            referenceImages = referenceImages,
+            audio = audio,
+            promptExtend = promptExtend,
+            seed = seed,
+            watermark = watermark
+        )
     }
 
     override fun pollVideoTask(
         taskId: String,
         path: String,
         resultPath: String,
-        maxWaitMs: Long
+        maxWaitMs: Long,
+        model: String
     ): VideoPollResult = withKeyLease {
-        it.pollVideoTask(taskId, path, resultPath, maxWaitMs)
+        it.pollVideoTask(taskId, path, resultPath, maxWaitMs, model)
     }
 
     /**

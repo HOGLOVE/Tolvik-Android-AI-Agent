@@ -159,6 +159,23 @@ object ChatProgressNotifier {
      * @param status 任务状态。只进节流 key，不进文案：状态从 RUNNING 转 FAILED 时用户该立刻看到
      *   一次刷新，不能因为「步骤序号没动」被当成无变化吞掉。
      */
+    /**
+     * 供 [ChatKeepAliveService] 启动时立即挂载 `startForeground` 的轻量兜底通知，
+     * 复用同一个 [CHANNEL_ID] 与 [NOTIFICATION_ID]，随后由 [show] 原地刷新为进度卡片。
+     */
+    internal fun buildBootstrapNotification(context: Context): Notification {
+        ensureChannel(context)
+        val title = context.getString(R.string.chat_run_notif_no_title)
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_tolvik)
+            .setContentTitle(title)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
     fun show(
         context: Context,
         sessionId: Long,
@@ -169,6 +186,7 @@ object ChatProgressNotifier {
         steps: List<TaskStep> = emptyList(),
         status: String? = null
     ) {
+        ChatKeepAliveService.renewWakeLock()
         if (!canNotify(context)) return
 
         // 状态先落地：这次即使被节流吞掉，轮次/工具计数也不该丢，下次真正发通知时要读最新值
@@ -305,7 +323,9 @@ object ChatProgressNotifier {
      * 老调用点（不带 steps）不受任何影响。
      */
     fun cancel(context: Context, reason: String? = null, steps: List<TaskStep> = emptyList()) {
-        // 运行结束：顺手摘掉停止回调，避免 object 静态持有 ViewModel
+        // 运行结束：先停前台保活服务并摘掉停止回调，再发结束摘要通知，
+        // 避免异步 STOP_FOREGROUND_REMOVE 误删刚发出的结束摘要。
+        ChatKeepAliveService.stop(context)
         RunBridge.unregister()
         // 待发的「运行中」必须先撤，否则 300ms 后补发一条常驻通知，盖掉下面这条结束摘要
         cancelPending()
@@ -349,6 +369,7 @@ object ChatProgressNotifier {
 
     /** 立即撤销通知并清空运行状态（切换会话等「不产生结束摘要」的场景用）。 */
     fun drop(context: Context) {
+        ChatKeepAliveService.stop(context)
         cancelPending()
         reset()
         removeNotification(context)

@@ -75,4 +75,25 @@ class StreamWatchdogTest {
         assertNull(runs.activeJob(1L))
         assertFalse(runs.isRunning(1L))
     }
+
+    @Test
+    fun `系统冻结恢复后巡检间隔异常拉长应触发宽限且正常周期不触发`() {
+        assertFalse(shouldGrantFreezeGrace(prevTickAtMs = 0L, nowMs = 100_000L))
+        assertFalse(shouldGrantFreezeGrace(prevTickAtMs = 10_000L, nowMs = 25_000L))
+        assertFalse(shouldGrantFreezeGrace(prevTickAtMs = 10_000L, nowMs = 70_000L))
+        assertTrue(shouldGrantFreezeGrace(prevTickAtMs = 10_000L, nowMs = 70_001L))
+    }
+
+    @Test
+    fun `RunBridge_hasActiveRuns 随注册与注销同步切换`() {
+        RunBridge.unregister()
+        assertFalse(RunBridge.hasActiveRuns())
+        RunBridge.register { }
+        try {
+            assertTrue(RunBridge.hasActiveRuns())
+        } finally {
+            RunBridge.unregister()
+        }
+        assertFalse(RunBridge.hasActiveRuns())
+    }
 }

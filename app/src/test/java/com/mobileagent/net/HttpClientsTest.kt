@@ -76,4 +76,10 @@ class HttpClientsTest {
         assertTrue(declarative.guarded.dns.javaClass.simpleName.contains("SafeDns"))
         assertSame(HttpClients.base.connectionPool, declarative.guarded.connectionPool)
     }
+
+    @Test
+    fun `共享地基开启 HTTP2 心跳与断连自动重试`() {
+        assertTrue(HttpClients.base.pingIntervalMillis == 25_000)
+        assertTrue(HttpClients.base.retryOnConnectionFailure)
+    }
 }

@@ -52,9 +52,9 @@ data class AssistantRun(val messages: List<MessageEntity>) : ChatItem {
     override val lastContentLength: Int get() = messages.last().content.length
     override fun containsId(id: Long): Boolean = messages.any { it.id == id }
 
-    /** 最终回答：最后一条不带工具调用的助手消息。异常终止（没有最终回答）时为 null。 */
+    /** 最终回答：仅当时间序最后一条助手消息不带工具调用时才算最终回答，不向前倒扫更早的过渡轮。 */
     val finalMessage: MessageEntity?
-        get() = messages.lastOrNull { !MessageGrouping.isIntermediate(it) }
+        get() = messages.lastOrNull()?.takeIf { !MessageGrouping.isIntermediate(it) }
 
     /** 中间轮（不含最终回答）。 */
     val intermediateRounds: List<MessageEntity>
@@ -119,6 +119,14 @@ object MessageGrouping {
         flush()
         return items
     }
+
+    /**
+     * 当前对话末尾真正处于活跃轮次的助手消息：忽略末尾的 `ROLE_TOOL` 回执，
+     * 但若最后一条非工具消息是 `ROLE_USER`（新提问刚发出、本轮助手占位尚未落库），
+     * 则返回 null，避免把上一轮已完成气泡误判为当前运行中的气泡。
+     */
+    fun activeTrailingAssistant(messages: List<MessageEntity>): MessageEntity? =
+        messages.lastOrNull { it.role != ROLE_TOOL }?.takeIf { it.role == ROLE_ASSISTANT }
 
     /** 该 assistant 消息是否带工具调用（即中间轮，回答还没结束）。 */
     fun isIntermediate(message: MessageEntity): Boolean =

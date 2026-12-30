@@ -103,4 +103,26 @@ class AssistantDraftTest {
 
         assertNull(snapshot.updatedPersona())
     }
+
+    @Test
+    fun `消费提交后紧接 onDispose 不重复写库，继续修改可再次提交`() {
+        val original = persona(11L, "原名", "原提示词")
+        val snapshot = AssistantDraftSnapshot(
+            personaId = original.id,
+            persona = original,
+            initial = AssistantTextDraft(name = "新名", systemPrompt = "新提示词")
+        )
+
+        val first = snapshot.consumeUpdatedPersona()
+        assertEquals("新名", first?.name)
+        assertEquals("新提示词", first?.systemPrompt)
+        // 模拟返回键触发保存后，Room 尚未回灌即进入 onDispose：不得重复提交
+        assertNull(snapshot.consumeUpdatedPersona())
+        assertNull(snapshot.updatedPersona())
+
+        // 若用户随后继续编辑，仍可正常检测并提交新改动
+        snapshot.draft = AssistantTextDraft(name = "新名", systemPrompt = "二次修改")
+        val second = snapshot.consumeUpdatedPersona()
+        assertEquals("二次修改", second?.systemPrompt)
+    }
 }

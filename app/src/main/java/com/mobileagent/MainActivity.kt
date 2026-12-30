@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.mobileagent.ui.chat.ChatProgressNotifier
+import com.mobileagent.ui.chat.RunBridge
 import com.mobileagent.ui.chat.ChatViewModel
 import com.mobileagent.model.availableModels
 import com.mobileagent.share.SharePayload
@@ -102,7 +103,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) {
+        // 有活跃对话任务在后台运行时不解绑 Shizuku，避免打断后台设备/Shell 工具调用。
+        if (!isChangingConfigurations && !RunBridge.hasActiveRuns()) {
             ServiceLocator.from(applicationContext).deviceControllerProvider.release()
         }
     }

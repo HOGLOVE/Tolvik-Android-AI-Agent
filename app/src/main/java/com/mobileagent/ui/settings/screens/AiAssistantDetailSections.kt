@@ -125,11 +125,12 @@ internal fun AssistantDetail(
     }
     draftSnapshot.persona = persona
     draftSnapshot.draft = AssistantTextDraft(name = name, systemPrompt = prompt)
-    val commitTextDrafts: () -> Unit = { draftSnapshot.updatedPersona()?.let(onUpdate) }
+    val latestOnUpdate by rememberUpdatedState(onUpdate)
+    val commitTextDrafts: () -> Unit = { draftSnapshot.consumeUpdatedPersona()?.let(latestOnUpdate) }
     DisposableEffect(persona.id) {
         val snapshot = draftSnapshot
         onDispose {
-            if (!deleted) snapshot.updatedPersona()?.let(onUpdate)
+            if (!deleted) snapshot.consumeUpdatedPersona()?.let(latestOnUpdate)
         }
     }
 

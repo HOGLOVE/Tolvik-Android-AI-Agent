@@ -339,10 +339,16 @@ internal object RunBlocks {
     fun split(rounds: List<AssistantRound>, running: Boolean = false): RunLayout {
         if (rounds.isEmpty()) return RunLayout(emptyList(), null)
 
-        val finalRound = rounds.lastOrNull { !MessageGrouping.isIntermediate(it.message) }
-        val intermediates = rounds.filter { MessageGrouping.isIntermediate(it.message) }
-        // 一条中间轮都没有：整组就是一条（或异常终止的几条），不折叠
-        if (intermediates.isEmpty()) return RunLayout(emptyList(), finalRound ?: rounds.last())
+        // 一条工具调用轮都没有：整组就是单条回答（或异常终止的几条），不折叠
+        val hasAnyToolRound = rounds.any { MessageGrouping.isIntermediate(it.message) }
+        if (!hasAnyToolRound) return RunLayout(emptyList(), rounds.last())
+
+        // 最终回答只能是时间序最后一条且不带工具调用的轮次；
+        // 绝不向前倒扫命中更早的无工具过渡轮（如 NUDGE_RETRY），避免运行中在工具轮与流式占位轮之间反复闪现/缩回。
+        val last = rounds.last()
+        val finalRound = last.takeIf { !MessageGrouping.isIntermediate(it.message) }
+        val intermediates = if (finalRound != null) rounds.dropLast(1) else rounds
+        if (intermediates.isEmpty()) return RunLayout(emptyList(), finalRound ?: last)
 
         return RunLayout(stages(intermediates, running), finalRound)
     }

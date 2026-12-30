@@ -12,6 +12,7 @@
     <!-- 定时 AI 任务以前台服务运行（targetSdk 34 起必须声明类型与对应权限） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Linux 环境把共享存储挂为 /sdcard（targetSdk 28 → legacy 存储模型；
          升 targetSdk 前必须先改造 Linux 运行方式，见 docs/RELEASE-BUILD.md） -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -119,6 +120,12 @@
         <service
             android:name=".device.ShellUserService"
             android:exported="false" />
+
+        <!-- 主对话后台保活前台服务：挂载与进度卡片相同的通知 ID，防止退后台/息屏被冻结断网。 -->
+        <service
+            android:name=".ui.chat.ChatKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- WorkManager 前台服务：声明 dataSync 类型，否则 targetSdk 34 上 setForeground 会抛异常。 -->
         <service

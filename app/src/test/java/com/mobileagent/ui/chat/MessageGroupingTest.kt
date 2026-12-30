@@ -248,4 +248,27 @@ class MessageGroupingTest {
             MessageGrouping.narrationText("${RUN_PLACEHOLDER_CONTENT}，我先查一下文件。")
         )
     }
+
+    @Test
+    fun activeTrailingAssistantIgnoresCompletedTurnBehindNewUserMessage() {
+        val completed = listOf(user(1), run(2, "a"), tool(3, "a"), final(4), user(5))
+        assertNull(MessageGrouping.activeTrailingAssistant(completed))
+
+        val abortedThenNewUser = listOf(user(1), run(2, "a"), tool(3, "a"), user(4))
+        assertNull(MessageGrouping.activeTrailingAssistant(abortedThenNewUser))
+
+        val activeWithToolReceipt = listOf(user(1), run(2, "a"), tool(3, "a"))
+        assertEquals(2L, MessageGrouping.activeTrailingAssistant(activeWithToolReceipt)?.id)
+
+        val activeFinal = listOf(user(1), final(2))
+        assertEquals(2L, MessageGrouping.activeTrailingAssistant(activeFinal)?.id)
+    }
+
+    @Test
+    fun earlierNonToolRoundIsNotPromotedToFinalWhenLaterToolRoundExists() {
+        val items = MessageGrouping.group(listOf(user(1), run(2, "a"), final(3), run(4, "b")))
+        val group = runOf(items, 1)
+        assertNull(group.finalMessage)
+        assertEquals(listOf(2L, 3L, 4L), group.intermediateRounds.map { it.id })
+    }
 }

@@ -555,8 +555,8 @@ fun ChatScreen(
     // （首轮中间消息未落库 / 最终回答正在流式输出）才由它兜底。
     val showRunningIndicator = RunFold.showRunningIndicator(
         assistantRunning = state.running,
-        lastAssistantIsIntermediate = state.messages
-            .lastOrNull { it.role == ROLE_ASSISTANT }
+        lastAssistantIsIntermediate = MessageGrouping
+            .activeTrailingAssistant(state.messages)
             ?.let { MessageGrouping.isIntermediate(it) }
     )
 
@@ -983,7 +983,7 @@ fun ChatScreen(
                     // runningTool 是全局状态，若无条件传给每条气泡，历史消息也会被画上转圈
                     // （包括内容已写着「已达到最大工具调用轮次…停止执行。」的旧消息）。
                     val lastAssistantMessageId = remember(state.messages) {
-                        state.messages.lastOrNull { it.role == ROLE_ASSISTANT }?.id
+                        MessageGrouping.activeTrailingAssistant(state.messages)?.id
                     }
                     val renderBubble: @Composable (MessageEntity) -> Unit = { message ->
                         // 这两个值只依赖 message 与 state.toolCalls，但 renderBubble 每次重组都会重跑：
@@ -1015,9 +1015,8 @@ fun ChatScreen(
                             appearance = theme,
                             runningTool = if (message.id == lastAssistantMessageId) state.runningTool else null,
                             nativeToolProgress = if (message.id == lastAssistantMessageId) state.nativeToolProgress else null,
-                            // 用本条的 id 而非 lastAssistantMessageId：聚合/并发场景下两者可能错位，
-                            // 错位的后果是流式结束后动作行仍然隐藏（1.21.14 修复 #2）
-                            runningMessageId = if (state.running) message.id else null,
+                            // 仅将当前末尾活跃助手消息标为运行中，避免新一轮运行时误隐藏历史单条回复的动作行
+                            runningMessageId = if (state.running && message.id == lastAssistantMessageId) message.id else null,
                             // 单轮 spawn_agent 也要出卡：卡片挂在工具行下方
                             cards = remember(subAgentRuns, message.id) { subAgentRuns.cardsFor(message.id) },
                             onKillSubAgent = actions.onKillSubAgent,

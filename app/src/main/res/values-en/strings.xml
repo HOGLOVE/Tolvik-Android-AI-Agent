@@ -1213,7 +1213,7 @@
     <string name="ext_enabled_mcp_heading">MCP servers</string>
     <string name="ext_enabled_plugins_heading">Plugins</string>
     <string name="prov_video_result_path">Video result query path</string>
-    <string name="prov_video_result_path_hint">Leave blank to use &lt;Video API path&gt;/{id}; supports {id} placeholder relative to Base URL</string>
+    <string name="prov_video_result_path_hint">Leave blank for &lt;Video API path&gt;/{id}; supports {id}, {model} placeholders or same-host https:// URL</string>
     <string name="budget_view_stats">Detailed stats</string>
     <string name="mp_favorites_group">Favorites</string>
 </resources>

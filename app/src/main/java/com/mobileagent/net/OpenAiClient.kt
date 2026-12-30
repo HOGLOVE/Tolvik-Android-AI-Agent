@@ -333,38 +333,162 @@ open class OpenAiClient(
     open fun listModels(): List<String> =
         listModelInfo().mapNotNull { it.id }.filter { it.isNotBlank() }.distinct().sorted()
 
-    /** 图像生成（POST /images/generations）；服务端返回 url 或 b64_json 两种形式都支持。 */
-    open fun generateImage(prompt: String, model: String, size: String, path: String = "/images/generations"): ByteArray {
-        val payload = buildJsonObject {
-            put("model", model)
-            put("prompt", prompt)
-            put("n", 1)
-            if (size.isNotBlank()) put("size", size)
+    /** 图像生成（兼容旧签名，仅返回字节）。 */
+    open fun generateImage(prompt: String, model: String, size: String, path: String = "/images/generations"): ByteArray =
+        generateImageDetailed(prompt, model, size, path).bytes
+
+    /**
+     * 图像生成（完整版）：支持 OpenAI 兼容、Agnes Image（extra_body + 400 回退）与阿里云 DashScope 原生
+     * （含同步 multimodal-generation 与异步 image-synthesis 轮询），同时保留上游远程链接 sourceUrl。
+     */
+    open fun generateImageDetailed(
+        prompt: String,
+        model: String,
+        size: String = "",
+        path: String = "/images/generations",
+        options: ImageGenerationOptions = ImageGenerationOptions()
+    ): GeneratedImageResult {
+        val resolvedPath = path.trim().ifBlank { "/images/generations" }
+        val protocol = detectImageProtocol(resolvedPath, model)
+        val isDashScopeAsync = protocol == ImageProtocol.DASHSCOPE_NATIVE &&
+            !resolvedPath.lowercase(java.util.Locale.ROOT).contains("multimodal-generation")
+        val submitHeaders = if (isDashScopeAsync) {
+            mapOf(DASHSCOPE_ASYNC_HEADER to "enable")
+        } else {
+            emptyMap()
         }
-        val request = authorizedRequest(urlFor(path.trim().ifBlank { "/images/generations" }))
-            .addHeader("Content-Type", "application/json")
-            .post(payload.toString().toRequestBody(JSON_MEDIA))
-            .build()
 
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) failRequest("图像生成", response)
-            val text = readBodyBounded(response, IMAGE_JSON_MAX_BYTES)
-            val item = json.decodeFromString(ImageResponse.serializer(), text).data.firstOrNull()
-                ?: throw IOException("响应中没有图片数据")
+        fun buildRequest(useAgnesTopLevelImage: Boolean): Request {
+            val payload = buildImageSubmitPayload(
+                protocol = protocol,
+                prompt = prompt,
+                model = model,
+                size = size,
+                options = options,
+                path = resolvedPath,
+                useAgnesTopLevelImage = useAgnesTopLevelImage
+            )
+            return authorizedRequest(
+                url = imageUrlFor(resolvedPath),
+                extraRequestHeaders = submitHeaders,
+                includeAsyncHeader = isDashScopeAsync
+            )
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(JSON_MEDIA))
+                .build()
+        }
 
-            item.b64Json?.takeIf { it.isNotBlank() }?.let {
-                val decoded = runCatching { Base64.getMimeDecoder().decode(it) }.getOrNull()
-                if (decoded != null && decoded.isNotEmpty()) return decoded
+        val initialObj: JsonObject = http.newCall(buildRequest(useAgnesTopLevelImage = false)).execute().use { response ->
+            if (!response.isSuccessful) {
+                val shouldRetryAgnesTopLevel = protocol == ImageProtocol.AGNES_IMAGE &&
+                    options.imageUrls.isNotEmpty() &&
+                    response.code == 400
+                if (!shouldRetryAgnesTopLevel) {
+                    failRequest("图像生成", response)
+                }
+                AppLog.info("image", "Agnes 生图 extra_body.image 返回 HTTP 400，改用顶层 image 字段重试一次")
+                null
+            } else {
+                val text = readBodyBounded(response, IMAGE_JSON_MAX_BYTES)
+                runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                    ?: throw IOException("图像生成响应格式无效")
             }
-            val url = item.url?.takeIf { it.isNotBlank() } ?: throw IOException("响应中没有图片数据")
+        } ?: http.newCall(buildRequest(useAgnesTopLevelImage = true)).execute().use { retryRes ->
+            if (!retryRes.isSuccessful) failRequest("图像生成", retryRes)
+            val text = readBodyBounded(retryRes, IMAGE_JSON_MAX_BYTES)
+            runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                ?: throw IOException("图像生成响应格式无效")
+        }
 
-            mediaDownloadClient(url).newCall(Request.Builder().url(url).get().build()).execute().use { download ->
-                if (!download.isSuccessful) failRequest("下载生成图片", download, allowKeyRotation = false)
-                val bytes = readBytesBounded(download, IMAGE_MEDIA_MAX_BYTES)
-                if (bytes.isEmpty()) throw IOException("下载生成图片失败")
-                return bytes
+        val initialStatus = extractVideoTaskStatus(initialObj)
+        if (initialStatus in VIDEO_FAILURE_STATUSES) {
+            throw IOException("生图任务失败：${extractVideoFailureMessage(initialObj, initialStatus)}")
+        }
+        val extracted = extractImagePayloadFields(initialObj)
+        materializeImagePayload(extracted)?.let { return it }
+
+        val taskId = extracted.taskId
+        if (taskId != null && protocol == ImageProtocol.DASHSCOPE_NATIVE) {
+            return pollDashScopeImageTask(taskId, resolvedPath)
+        }
+        val upstreamErr = extractVideoFailureMessage(initialObj, "").takeIf { it.isNotBlank() }
+        throw IOException(upstreamErr?.let { "图像生成失败：$it" } ?: "响应中没有图片数据")
+    }
+
+    private fun materializeImagePayload(item: ExtractedImagePayload): GeneratedImageResult? {
+        item.b64Json?.takeIf { it.isNotBlank() }?.substringAfter("base64,")?.let {
+            val decoded = runCatching { Base64.getMimeDecoder().decode(it) }.getOrNull()
+            if (decoded != null && decoded.isNotEmpty()) {
+                return GeneratedImageResult(bytes = decoded, sourceUrl = item.url?.takeIf { u -> u.isNotBlank() && !u.startsWith("data:", ignoreCase = true) })
             }
         }
+        val url = item.url?.takeIf { it.isNotBlank() } ?: return null
+        if (url.startsWith("data:image/", ignoreCase = true) && url.contains("base64,", ignoreCase = true)) {
+            val decoded = runCatching { Base64.getMimeDecoder().decode(url.substringAfter("base64,")) }.getOrNull()
+            if (decoded != null && decoded.isNotEmpty()) {
+                return GeneratedImageResult(bytes = decoded, sourceUrl = null)
+            }
+            throw IOException("响应中的 data:image Base64 数据无效")
+        }
+        mediaDownloadClient(url).newCall(Request.Builder().url(url).get().build()).execute().use { download ->
+            if (!download.isSuccessful) failRequest("下载生成图片", download, allowKeyRotation = false)
+            val contentType = download.header("Content-Type").orEmpty().lowercase(java.util.Locale.ROOT)
+            if (contentType.startsWith("application/json") || contentType.startsWith("text/html")) {
+                throw IOException("图片下载链接返回了非图片内容（$contentType）")
+            }
+            val bytes = readBytesBounded(download, IMAGE_MEDIA_MAX_BYTES)
+            if (bytes.isEmpty()) throw IOException("下载生成图片失败")
+            return GeneratedImageResult(bytes = bytes, sourceUrl = url)
+        }
+    }
+
+    private fun pollDashScopeImageTask(taskId: String, resolvedPath: String, maxWaitMs: Long = 180_000L): GeneratedImageResult {
+        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMs.coerceAtLeast(1L))
+        var consecutivePollErrors = 0
+        var firstPoll = true
+        while (firstPoll || System.nanoTime() - deadlineNs < 0L) {
+            if (Thread.currentThread().isInterrupted) throw IOException("图像生成已取消")
+            if (!firstPoll) {
+                try {
+                    Thread.sleep(videoPollIntervalMs.coerceAtLeast(1L))
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("图像生成已取消", e)
+                }
+            }
+            firstPoll = false
+            val pollPath = resolveVideoPollPath(resolvedPath, DASHSCOPE_DEFAULT_RESULT_PATH, taskId)
+            val pollReq = authorizedRequest(imageUrlFor(pollPath), includeAsyncHeader = false).get().build()
+            val (rawText, pollObj) = try {
+                http.newCall(pollReq).execute().use { response ->
+                    if (!response.isSuccessful) failRequest("查询生图任务", response, allowKeyRotation = false)
+                    val text = readBodyBounded(response, IMAGE_JSON_MAX_BYTES)
+                    val parsed = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                        ?: throw IOException("生图任务轮询响应格式无效")
+                    text to parsed
+                }
+            } catch (e: ApiHttpException) {
+                if (e.statusCode in 500..599 && ++consecutivePollErrors <= VIDEO_POLL_MAX_TRANSIENT_ERRORS) continue
+                throw e
+            } catch (e: IOException) {
+                if (!Thread.currentThread().isInterrupted && ++consecutivePollErrors <= VIDEO_POLL_MAX_TRANSIENT_ERRORS) continue
+                throw e
+            }
+            consecutivePollErrors = 0
+
+            val status = extractVideoTaskStatus(pollObj)
+            if (status !in VIDEO_PENDING_STATUSES && status !in VIDEO_FAILURE_STATUSES) {
+                materializeImagePayload(extractImagePayloadFields(pollObj))?.let { return it }
+            }
+            if (status in VIDEO_FAILURE_STATUSES) {
+                val errMsg = extractVideoFailureMessage(pollObj, status)
+                throw IOException("生图任务失败：$errMsg")
+            }
+            if (status in VIDEO_SUCCESS_STATUSES) {
+                throw IOException("生图任务已完成，但响应中未找到图片地址（${summarizeVideoResponse(rawText)}）")
+            }
+        }
+        throw IOException("生图任务轮询超时（taskId=$taskId）")
     }
 
     /** 异步视频任务轮询间隔（毫秒）；单测可调小避免空等。 */
@@ -383,12 +507,37 @@ open class OpenAiClient(
         resultPath: String = "",
         imageUrl: String = "",
         resolution: String = "",
-        ratio: String = ""
+        ratio: String = "",
+        lastImageUrl: String = "",
+        negativePrompt: String = "",
+        referenceImages: List<String> = emptyList(),
+        audio: Boolean? = null,
+        promptExtend: Boolean? = null,
+        seed: Long? = null,
+        watermark: Boolean? = null
     ): ByteArray {
-        return when (val submitted = submitVideoTask(prompt, model, size, durationSeconds, path, imageUrl, resolution, ratio)) {
+        return when (
+            val submitted = submitVideoTask(
+                prompt = prompt,
+                model = model,
+                size = size,
+                durationSeconds = durationSeconds,
+                path = path,
+                imageUrl = imageUrl,
+                resolution = resolution,
+                ratio = ratio,
+                lastImageUrl = lastImageUrl,
+                negativePrompt = negativePrompt,
+                referenceImages = referenceImages,
+                audio = audio,
+                promptExtend = promptExtend,
+                seed = seed,
+                watermark = watermark
+            )
+        ) {
             is VideoSubmitResult.Immediate -> submitted.bytes
             is VideoSubmitResult.Pending -> {
-                when (val polled = pollVideoTask(submitted.taskId, path, resultPath, VIDEO_DEFAULT_POLL_TIMEOUT_MS)) {
+                when (val polled = pollVideoTask(submitted.taskId, path, resultPath, VIDEO_DEFAULT_POLL_TIMEOUT_MS, model)) {
                     is VideoPollResult.Completed -> polled.bytes
                     is VideoPollResult.StillRunning ->
                         throw IOException("视频生成超时（超过 5 分钟，taskId=${polled.taskId}，最后状态=${polled.lastStatus.ifBlank { "pending" }}）")
@@ -397,7 +546,7 @@ open class OpenAiClient(
         }
     }
 
-    /** 提交视频生成任务：同步直返视频字节，或返回异步 taskId（支持 OpenAI/智谱 与 DashScope 原生协议）。 */
+    /** 提交视频生成任务：同步直返视频字节，或返回异步 taskId（支持 OpenAI/智谱、Agnes 与 DashScope 原生协议）。 */
     open fun submitVideoTask(
         prompt: String,
         model: String,
@@ -406,11 +555,34 @@ open class OpenAiClient(
         path: String = "/videos/generations",
         imageUrl: String = "",
         resolution: String = "",
-        ratio: String = ""
+        ratio: String = "",
+        lastImageUrl: String = "",
+        negativePrompt: String = "",
+        referenceImages: List<String> = emptyList(),
+        audio: Boolean? = null,
+        promptExtend: Boolean? = null,
+        seed: Long? = null,
+        watermark: Boolean? = null
     ): VideoSubmitResult {
         val resolvedPath = path.trim().trimEnd('/').ifBlank { "/videos/generations" }
-        val protocol = detectVideoProtocol(resolvedPath)
-        val payload = buildVideoSubmitPayload(protocol, prompt, model, size, durationSeconds, imageUrl, resolution, ratio)
+        val protocol = detectVideoProtocol(resolvedPath, model)
+        val payload = buildVideoSubmitPayload(
+            protocol = protocol,
+            prompt = prompt,
+            model = model,
+            size = size,
+            durationSeconds = durationSeconds,
+            imageUrl = imageUrl,
+            resolution = resolution,
+            ratio = ratio,
+            lastImageUrl = lastImageUrl,
+            negativePrompt = negativePrompt,
+            referenceImages = referenceImages,
+            audio = audio,
+            promptExtend = promptExtend,
+            seed = seed,
+            watermark = watermark
+        )
         val submitHeaders = if (protocol == VideoProtocol.DASHSCOPE_NATIVE) {
             mapOf(DASHSCOPE_ASYNC_HEADER to "enable")
         } else {
@@ -448,14 +620,15 @@ open class OpenAiClient(
         taskId: String,
         path: String = "/videos/generations",
         resultPath: String = "",
-        maxWaitMs: Long = VIDEO_DEFAULT_POLL_TIMEOUT_MS
+        maxWaitMs: Long = VIDEO_DEFAULT_POLL_TIMEOUT_MS,
+        model: String = ""
     ): VideoPollResult {
         val resolvedPath = path.trim().trimEnd('/').ifBlank { "/videos/generations" }
         val effectiveResultPath = resultPath.trim().ifBlank {
-            if (detectVideoProtocol(resolvedPath) == VideoProtocol.DASHSCOPE_NATIVE) {
-                DASHSCOPE_DEFAULT_RESULT_PATH
-            } else {
-                ""
+            when (detectVideoProtocol(resolvedPath, model)) {
+                VideoProtocol.DASHSCOPE_NATIVE -> DASHSCOPE_DEFAULT_RESULT_PATH
+                VideoProtocol.AGNES_VIDEO -> AGNES_DEFAULT_RESULT_PATH
+                VideoProtocol.OPENAI_COMPAT -> ""
             }
         }
         val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxWaitMs.coerceAtLeast(1L))
@@ -475,7 +648,7 @@ open class OpenAiClient(
                 }
             }
             firstPoll = false
-            val pollPath = resolveVideoPollPath(resolvedPath, effectiveResultPath, taskId)
+            val pollPath = resolveVideoPollPath(resolvedPath, effectiveResultPath, taskId, model)
             val pollReq = authorizedRequest(videoUrlFor(pollPath), includeAsyncHeader = false).get().build()
             val (rawText, pollObj) = try {
                 http.newCall(pollReq).execute().use { response ->
@@ -539,12 +712,22 @@ open class OpenAiClient(
             is JsonObject -> vr
             else -> null
         }
+        val metadataObj = (root["metadata"] as? JsonObject)?.takeIf {
+            status !in VIDEO_PENDING_STATUSES && status !in VIDEO_FAILURE_STATUSES &&
+                (it["video_url"] is JsonPrimitive || it["url"] is JsonPrimitive || it["b64_json"] is JsonPrimitive)
+        }
+        val resultObj = (root["result"] as? JsonObject)?.takeIf {
+            status !in VIDEO_PENDING_STATUSES && status !in VIDEO_FAILURE_STATUSES &&
+                (it["video_url"] is JsonPrimitive || it["url"] is JsonPrimitive || it["b64_json"] is JsonPrimitive)
+        }
         val nested = videoResultObj
             ?: (root["data"] as? JsonArray)?.firstOrNull() as? JsonObject
             ?: outputResultObj
             ?: outputObj?.takeIf {
                 it["video_url"] is JsonPrimitive || it["url"] is JsonPrimitive || it["b64_json"] is JsonPrimitive
             }
+            ?: metadataObj
+            ?: resultObj
         // 任务尚在进行中或已失败时，禁止从顶层 root["url"] 兜底下载，避免把任务查询链接当 MP4。
         val first = nested ?: if (status in VIDEO_PENDING_STATUSES || status in VIDEO_FAILURE_STATUSES) {
             return null
@@ -682,10 +865,44 @@ open class OpenAiClient(
             "生视频接口地址格式无效（$raw）：请检查 Base URL 与生视频 API 路径配置。"
         )
         val base = safeBaseUrl.toHttpUrlOrNull()
-        if (base != null && !target.host.equals(base.host, ignoreCase = true)) {
-            throw IOException(
-                "生视频路径不允许跨主机指向 ${target.host}（避免鉴权头外泄）；如需独立视频域名，请配置 video_base_url。"
-            )
+        if (base != null) {
+            if (!target.host.equals(base.host, ignoreCase = true)) {
+                throw IOException(
+                    "生视频路径不允许跨主机指向 ${target.host}（避免鉴权头外泄）；如需独立视频域名，请配置 video_base_url。"
+                )
+            }
+            if (base.scheme.equals("https", ignoreCase = true) && !target.scheme.equals("https", ignoreCase = true)) {
+                throw IOException("生视频路径不允许从 HTTPS 降级为明文 HTTP（避免鉴权头外泄）。")
+            }
+            if (target.port != base.port) {
+                throw IOException(
+                    "生视频路径不允许跨端口指向 ${target.host}:${target.port}（避免鉴权头外泄）；如需独立视频端点，请配置 video_base_url。"
+                )
+            }
+        }
+        return target
+    }
+
+    private fun imageUrlFor(path: String): HttpUrl {
+        val raw = resolveVideoUrl(safeBaseUrl, path)
+        val target = raw.toHttpUrlOrNull() ?: throw IOException(
+            "生图接口地址格式无效（$raw）：请检查 Base URL 与生图 API 路径配置。"
+        )
+        val base = safeBaseUrl.toHttpUrlOrNull()
+        if (base != null) {
+            if (!target.host.equals(base.host, ignoreCase = true)) {
+                throw IOException(
+                    "生图路径不允许跨主机指向 ${target.host}（避免鉴权头外泄）；如需独立生图域名，请配置 image_base_url。"
+                )
+            }
+            if (base.scheme.equals("https", ignoreCase = true) && !target.scheme.equals("https", ignoreCase = true)) {
+                throw IOException("生图路径不允许从 HTTPS 降级为明文 HTTP（避免鉴权头外泄）。")
+            }
+            if (target.port != base.port) {
+                throw IOException(
+                    "生图路径不允许跨端口指向 ${target.host}:${target.port}（避免鉴权头外泄）；如需独立生图端点，请配置 image_base_url。"
+                )
+            }
         }
         return target
     }
@@ -883,12 +1100,15 @@ internal fun readBytesBounded(response: okhttp3.Response, maxBytes: Long): ByteA
 }
 internal const val DASHSCOPE_ASYNC_HEADER = "X-DashScope-Async"
 internal const val DASHSCOPE_DEFAULT_RESULT_PATH = "/api/v1/tasks/{task_id}"
+internal const val AGNES_DEFAULT_RESULT_PATH = "/agnesapi?video_id={id}&model_name={model}"
 private const val VIDEO_DEFAULT_POLL_TIMEOUT_MS = 300_000L
 
 /** 视频生成协议形态。 */
 internal enum class VideoProtocol {
     OPENAI_COMPAT,
-    DASHSCOPE_NATIVE
+    DASHSCOPE_NATIVE,
+    /** Agnes /v1/videos 协议：mode/seconds/size/aspect_ratio/first_frame，轮询 /agnesapi?video_id={id}&model_name={model}。 */
+    AGNES_VIDEO
 }
 
 /** 视频任务提交结果：同步直返字节，或异步任务 ID。 */
@@ -919,27 +1139,32 @@ internal fun resolveVideoUrl(baseUrl: String, path: String): String {
     }
     val cleanBase = baseUrl.trim().trimEnd('/')
     val normalizedPath = "/" + trimmedPath.trimStart('/')
-    val effectiveBase = if (normalizedPath.startsWith("/api/v1/", ignoreCase = true)) {
-        when {
+    val effectiveBase = when {
+        normalizedPath.startsWith("/api/v1/", ignoreCase = true) -> when {
             cleanBase.endsWith("/compatible-mode/v1", ignoreCase = true) ->
                 cleanBase.dropLast("/compatible-mode/v1".length)
             cleanBase.endsWith("/compatible-mode", ignoreCase = true) ->
                 cleanBase.dropLast("/compatible-mode".length)
             else -> cleanBase
         }
-    } else {
-        cleanBase
+        normalizedPath.startsWith("/agnesapi", ignoreCase = true) &&
+            cleanBase.endsWith("/v1", ignoreCase = true) ->
+            cleanBase.dropLast("/v1".length)
+        else -> cleanBase
     }
     return effectiveBase.trimEnd('/') + normalizedPath
 }
 
-internal fun detectVideoProtocol(path: String): VideoProtocol {
-    val lower = path.trim().lowercase(java.util.Locale.ROOT)
-    return if (lower.contains("video-synthesis") || lower.contains("image2video")) {
-        VideoProtocol.DASHSCOPE_NATIVE
-    } else {
-        VideoProtocol.OPENAI_COMPAT
+internal fun detectVideoProtocol(path: String, model: String = ""): VideoProtocol {
+    val lowerPath = path.trim().lowercase(java.util.Locale.ROOT)
+    if (lowerPath.contains("video-synthesis") || lowerPath.contains("image2video")) {
+        return VideoProtocol.DASHSCOPE_NATIVE
     }
+    val lowerModel = model.trim().lowercase(java.util.Locale.ROOT)
+    if (lowerModel.startsWith("agnes-video")) {
+        return VideoProtocol.AGNES_VIDEO
+    }
+    return VideoProtocol.OPENAI_COMPAT
 }
 
 internal fun normalizeDashScopeVideoSize(size: String): String {
@@ -1084,6 +1309,226 @@ internal fun synthesizeSizeFromResolutionAndRatio(
     return dims?.let { (w, h) -> "$w$separator$h" }.orEmpty()
 }
 
+/** 图像生成结果：包含已下载的原始字节以及（可选）上游公开图片链接。 */
+class GeneratedImageResult(
+    val bytes: ByteArray,
+    val sourceUrl: String? = null
+)
+
+/** 图像生成扩展选项。 */
+data class ImageGenerationOptions(
+    val ratio: String = "",
+    val negativePrompt: String = "",
+    val imageUrls: List<String> = emptyList(),
+    val seed: Long? = null,
+    val watermark: Boolean? = null,
+    val promptExtend: Boolean? = null
+)
+
+/** 图像生成协议形态。 */
+internal enum class ImageProtocol {
+    OPENAI_COMPAT,
+    AGNES_IMAGE,
+    DASHSCOPE_NATIVE
+}
+
+/** 通过文件头魔数识别出的图片格式。 */
+internal data class DetectedImageFormat(
+    val extension: String,
+    val mime: String
+)
+
+internal fun detectImageFormat(bytes: ByteArray): DetectedImageFormat {
+    if (bytes.size >= 4 &&
+        bytes[0] == 0x89.toByte() &&
+        bytes[1] == 0x50.toByte() &&
+        bytes[2] == 0x4E.toByte() &&
+        bytes[3] == 0x47.toByte()
+    ) {
+        return DetectedImageFormat("png", "image/png")
+    }
+    if (bytes.size >= 3 &&
+        bytes[0] == 0xFF.toByte() &&
+        bytes[1] == 0xD8.toByte() &&
+        bytes[2] == 0xFF.toByte()
+    ) {
+        return DetectedImageFormat("jpg", "image/jpeg")
+    }
+    if (bytes.size >= 12 &&
+        bytes[0] == 'R'.code.toByte() &&
+        bytes[1] == 'I'.code.toByte() &&
+        bytes[2] == 'F'.code.toByte() &&
+        bytes[3] == 'F'.code.toByte() &&
+        bytes[8] == 'W'.code.toByte() &&
+        bytes[9] == 'E'.code.toByte() &&
+        bytes[10] == 'B'.code.toByte() &&
+        bytes[11] == 'P'.code.toByte()
+    ) {
+        return DetectedImageFormat("webp", "image/webp")
+    }
+    if (bytes.size >= 6 &&
+        bytes[0] == 'G'.code.toByte() &&
+        bytes[1] == 'I'.code.toByte() &&
+        bytes[2] == 'F'.code.toByte() &&
+        bytes[3] == '8'.code.toByte()
+    ) {
+        return DetectedImageFormat("gif", "image/gif")
+    }
+    return DetectedImageFormat("png", "image/png")
+}
+
+internal fun detectImageProtocol(path: String, model: String = ""): ImageProtocol {
+    val lowerPath = path.trim().lowercase(java.util.Locale.ROOT)
+    if (lowerPath.contains("image-synthesis") ||
+        lowerPath.contains("multimodal-generation") ||
+        lowerPath.contains("text2image")
+    ) {
+        return ImageProtocol.DASHSCOPE_NATIVE
+    }
+    val lowerModel = model.trim().lowercase(java.util.Locale.ROOT)
+    if (lowerModel.startsWith("agnes-image")) {
+        return ImageProtocol.AGNES_IMAGE
+    }
+    return ImageProtocol.OPENAI_COMPAT
+}
+
+internal fun buildImageSubmitPayload(
+    protocol: ImageProtocol,
+    prompt: String,
+    model: String,
+    size: String,
+    options: ImageGenerationOptions = ImageGenerationOptions(),
+    path: String = "/images/generations",
+    useAgnesTopLevelImage: Boolean = false
+): JsonObject {
+    val refs = options.imageUrls.map { it.trim() }.filter { it.isNotBlank() }
+    return when (protocol) {
+        ImageProtocol.OPENAI_COMPAT -> buildJsonObject {
+            put("model", model)
+            put("prompt", prompt)
+            put("n", 1)
+            if (size.isNotBlank()) put("size", size)
+            if (options.ratio.isNotBlank()) put("aspect_ratio", options.ratio)
+            if (options.negativePrompt.isNotBlank()) put("negative_prompt", options.negativePrompt)
+            if (options.seed != null) put("seed", options.seed)
+            if (options.watermark != null) put("watermark", options.watermark)
+            if (options.promptExtend != null) put("prompt_extend", options.promptExtend)
+            if (refs.size == 1) {
+                put("image", refs.first())
+            } else if (refs.size > 1) {
+                putJsonArray("image") { refs.forEach { add(JsonPrimitive(it)) } }
+            }
+        }
+        ImageProtocol.AGNES_IMAGE -> buildJsonObject {
+            put("model", model)
+            put("prompt", prompt)
+            if (size.isNotBlank()) put("size", size)
+            if (options.ratio.isNotBlank()) put("ratio", options.ratio)
+            if (options.negativePrompt.isNotBlank()) put("negative_prompt", options.negativePrompt)
+            if (options.seed != null) put("seed", options.seed)
+            if (useAgnesTopLevelImage && refs.isNotEmpty()) {
+                putJsonArray("image") { refs.forEach { add(JsonPrimitive(it)) } }
+            }
+            putJsonObject("extra_body") {
+                put("response_format", "url")
+                if (!useAgnesTopLevelImage && refs.isNotEmpty()) {
+                    putJsonArray("image") { refs.forEach { add(JsonPrimitive(it)) } }
+                }
+            }
+        }
+        ImageProtocol.DASHSCOPE_NATIVE -> {
+            val isMultimodal = path.trim().lowercase(java.util.Locale.ROOT).contains("multimodal-generation")
+            val normalizedSize = normalizeDashScopeVideoSize(size)
+            buildJsonObject {
+                put("model", model)
+                putJsonObject("input") {
+                    if (isMultimodal) {
+                        putJsonArray("messages") {
+                            add(buildJsonObject {
+                                put("role", "user")
+                                putJsonArray("content") {
+                                    refs.forEach { ref ->
+                                        add(buildJsonObject { put("image", ref) })
+                                    }
+                                    add(buildJsonObject { put("text", prompt) })
+                                }
+                            })
+                        }
+                    } else {
+                        put("prompt", prompt)
+                        if (options.negativePrompt.isNotBlank()) put("negative_prompt", options.negativePrompt)
+                        if (refs.isNotEmpty()) {
+                            putJsonArray("images") { refs.forEach { add(JsonPrimitive(it)) } }
+                        }
+                    }
+                }
+                putJsonObject("parameters") {
+                    if (normalizedSize.isNotBlank()) put("size", normalizedSize)
+                    put("n", 1)
+                    if (isMultimodal && options.negativePrompt.isNotBlank()) put("negative_prompt", options.negativePrompt)
+                    if (options.seed != null) put("seed", options.seed)
+                    if (options.watermark != null) put("watermark", options.watermark)
+                    if (options.promptExtend != null) put("prompt_extend", options.promptExtend)
+                }
+            }
+        }
+    }
+}
+
+internal data class ExtractedImagePayload(
+    val b64Json: String? = null,
+    val url: String? = null,
+    val taskId: String? = null
+)
+
+internal fun extractImagePayloadFields(root: JsonObject): ExtractedImagePayload {
+    // 1. OpenAI / Agnes / Seedream: data[0].b64_json / data[0].url
+    val dataFirst = (root["data"] as? JsonArray)?.firstOrNull() as? JsonObject
+    if (dataFirst != null) {
+        val b64 = (dataFirst["b64_json"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val url = (dataFirst["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (dataFirst["image"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        if (b64 != null || url != null) {
+            return ExtractedImagePayload(b64Json = b64, url = url)
+        }
+    }
+    // 2. DashScope output.results[0] / output.choices[0].message.content[].image / output.task_id
+    val output = root["output"] as? JsonObject
+    if (output != null) {
+        val resultFirst = (output["results"] as? JsonArray)?.firstOrNull() as? JsonObject
+        if (resultFirst != null) {
+            val b64 = (resultFirst["b64_json"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val url = (resultFirst["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: (resultFirst["image"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            if (b64 != null || url != null) {
+                return ExtractedImagePayload(b64Json = b64, url = url)
+            }
+        }
+        val choiceFirst = (output["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+        val msgContent = (choiceFirst?.get("message") as? JsonObject)?.get("content") as? JsonArray
+        if (msgContent != null) {
+            for (el in msgContent) {
+                val item = el as? JsonObject ?: continue
+                val url = (item["image"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (item["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                if (url != null) {
+                    return ExtractedImagePayload(url = url)
+                }
+            }
+        }
+        val taskId = (output["task_id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        if (taskId != null) {
+            return ExtractedImagePayload(taskId = taskId)
+        }
+    }
+    // 3. Top-level fallback
+    val topB64 = (root["b64_json"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val topUrl = (root["url"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (root["image"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val topTaskId = (root["task_id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    return ExtractedImagePayload(b64Json = topB64, url = topUrl, taskId = topTaskId)
+}
+
 internal fun buildVideoSubmitPayload(
     protocol: VideoProtocol,
     prompt: String,
@@ -1092,69 +1537,155 @@ internal fun buildVideoSubmitPayload(
     durationSeconds: Int?,
     imageUrl: String,
     resolution: String = "",
-    ratio: String = ""
-): JsonObject = when (protocol) {
-    VideoProtocol.OPENAI_COMPAT -> buildJsonObject {
-        put("model", model)
-        put("prompt", prompt)
-        val effectiveSize = size.trim().ifBlank {
-            synthesizeSizeFromResolutionAndRatio(resolution, ratio, separator = 'x')
-        }
-        if (effectiveSize.isNotBlank()) put("size", effectiveSize)
-        if (durationSeconds != null && durationSeconds > 0) put("duration", durationSeconds)
-        if (imageUrl.isNotBlank()) put("image_url", imageUrl)
-    }
-    VideoProtocol.DASHSCOPE_NATIVE -> {
-        val schema = detectDashScopeVideoSchema(model)
-        val hasDuration = durationSeconds != null && durationSeconds > 0
-        val useMediaV2 = schema == DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO ||
-            schema == DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY
-        buildJsonObject {
+    ratio: String = "",
+    lastImageUrl: String = "",
+    negativePrompt: String = "",
+    referenceImages: List<String> = emptyList(),
+    audio: Boolean? = null,
+    promptExtend: Boolean? = null,
+    seed: Long? = null,
+    watermark: Boolean? = null
+): JsonObject {
+    val cleanRefs = referenceImages.map { it.trim() }.filter { it.isNotBlank() }
+    return when (protocol) {
+        VideoProtocol.OPENAI_COMPAT -> buildJsonObject {
             put("model", model)
-            putJsonObject("input") {
-                put("prompt", prompt)
-                if (imageUrl.isNotBlank()) {
+            put("prompt", prompt)
+            if (negativePrompt.isNotBlank()) put("negative_prompt", negativePrompt)
+            val effectiveSize = size.trim().ifBlank {
+                synthesizeSizeFromResolutionAndRatio(resolution, ratio, separator = 'x')
+            }
+            if (effectiveSize.isNotBlank()) put("size", effectiveSize)
+            if (durationSeconds != null && durationSeconds > 0) put("duration", durationSeconds)
+            if (imageUrl.isNotBlank()) put("image_url", imageUrl)
+            if (lastImageUrl.isNotBlank()) put("last_image_url", lastImageUrl)
+            if (cleanRefs.isNotEmpty()) {
+                putJsonArray("reference_images") { cleanRefs.forEach { add(JsonPrimitive(it)) } }
+            }
+            if (audio != null) put("audio", audio)
+            if (promptExtend != null) put("prompt_extend", promptExtend)
+            if (seed != null) put("seed", seed)
+            if (watermark != null) put("watermark", watermark)
+        }
+        VideoProtocol.AGNES_VIDEO -> buildJsonObject {
+            put("model", model)
+            put("prompt", prompt)
+            val hasFirst = imageUrl.isNotBlank()
+            val hasLast = lastImageUrl.isNotBlank()
+            val agnesRefs = cleanRefs.take(5)
+            when {
+                !hasFirst && !hasLast && agnesRefs.isNotEmpty() -> {
+                    put("mode", "reference")
+                    putJsonArray("images") { agnesRefs.forEach { add(JsonPrimitive(it)) } }
+                }
+                hasFirst || hasLast -> {
+                    put("mode", "keyframe")
+                    if (hasFirst) put("first_frame", imageUrl)
+                    if (hasLast) put("last_frame", lastImageUrl)
+                }
+                else -> put("mode", "text")
+            }
+            if (durationSeconds != null && durationSeconds > 0) {
+                put("seconds", durationSeconds.toString())
+            }
+            val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
+            val resolvedSize = spec.resolution.ifBlank {
+                if (model.lowercase(java.util.Locale.ROOT).contains("flash")) "720P" else ""
+            }
+            if (resolvedSize.isNotBlank()) put("size", resolvedSize)
+            if (spec.ratio.isNotBlank()) put("aspect_ratio", spec.ratio)
+            if (seed != null) put("seed", seed)
+        }
+        VideoProtocol.DASHSCOPE_NATIVE -> {
+            val schema = detectDashScopeVideoSchema(model)
+            val hasDuration = durationSeconds != null && durationSeconds > 0
+            val useMediaV2 = schema == DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO ||
+                schema == DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY
+            val hasExtraParams = audio != null || promptExtend != null || seed != null || watermark != null
+            buildJsonObject {
+                put("model", model)
+                putJsonObject("input") {
+                    put("prompt", prompt)
+                    if (negativePrompt.isNotBlank()) put("negative_prompt", negativePrompt)
+                    val hasFirst = imageUrl.isNotBlank()
+                    val hasLast = lastImageUrl.isNotBlank()
                     if (useMediaV2) {
-                        putJsonArray("media") {
-                            add(buildJsonObject {
-                                put("type", "first_frame")
-                                put("url", imageUrl)
-                            })
+                        if (hasFirst || hasLast || cleanRefs.isNotEmpty()) {
+                            putJsonArray("media") {
+                                if (hasFirst) {
+                                    add(buildJsonObject {
+                                        put("type", "first_frame")
+                                        put("url", imageUrl)
+                                    })
+                                }
+                                if (hasLast) {
+                                    add(buildJsonObject {
+                                        put("type", "last_frame")
+                                        put("url", lastImageUrl)
+                                    })
+                                }
+                                cleanRefs.forEach { ref ->
+                                    add(buildJsonObject {
+                                        put("type", "reference_image")
+                                        put("url", ref)
+                                    })
+                                }
+                            }
                         }
                     } else {
-                        put("img_url", imageUrl)
-                    }
-                }
-            }
-            when (schema) {
-                DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO -> {
-                    val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
-                    if (spec.resolution.isNotBlank() || spec.ratio.isNotBlank() || hasDuration) {
-                        putJsonObject("parameters") {
-                            if (spec.resolution.isNotBlank()) put("resolution", spec.resolution)
-                            if (spec.ratio.isNotBlank()) put("ratio", spec.ratio)
-                            if (hasDuration) put("duration", durationSeconds!!)
+                        if (hasLast) {
+                            if (hasFirst) put("first_frame_url", imageUrl)
+                            put("last_frame_url", lastImageUrl)
+                        } else if (hasFirst) {
+                            put("img_url", imageUrl)
+                        }
+                        if (cleanRefs.isNotEmpty()) {
+                            putJsonArray("reference_urls") { cleanRefs.forEach { add(JsonPrimitive(it)) } }
                         }
                     }
                 }
-                DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY,
-                DashScopeVideoSchema.LEGACY_I2V_RESOLUTION -> {
-                    val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
-                    if (spec.resolution.isNotBlank() || hasDuration) {
-                        putJsonObject("parameters") {
-                            if (spec.resolution.isNotBlank()) put("resolution", spec.resolution)
-                            if (hasDuration) put("duration", durationSeconds!!)
+                when (schema) {
+                    DashScopeVideoSchema.MEDIA_V2_RESOLUTION_RATIO -> {
+                        val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
+                        if (spec.resolution.isNotBlank() || spec.ratio.isNotBlank() || hasDuration || hasExtraParams) {
+                            putJsonObject("parameters") {
+                                if (spec.resolution.isNotBlank()) put("resolution", spec.resolution)
+                                if (spec.ratio.isNotBlank()) put("ratio", spec.ratio)
+                                if (hasDuration) put("duration", durationSeconds!!)
+                                if (audio != null) put("audio", audio)
+                                if (promptExtend != null) put("prompt_extend", promptExtend)
+                                if (seed != null) put("seed", seed)
+                                if (watermark != null) put("watermark", watermark)
+                            }
                         }
                     }
-                }
-                DashScopeVideoSchema.LEGACY_SIZE -> {
-                    val normalizedSize = normalizeDashScopeVideoSize(size).ifBlank {
-                        synthesizeSizeFromResolutionAndRatio(resolution, ratio, separator = '*')
+                    DashScopeVideoSchema.MEDIA_V2_RESOLUTION_ONLY,
+                    DashScopeVideoSchema.LEGACY_I2V_RESOLUTION -> {
+                        val spec = parseDashScopeResolutionAndRatio(size, resolution, ratio)
+                        if (spec.resolution.isNotBlank() || hasDuration || hasExtraParams) {
+                            putJsonObject("parameters") {
+                                if (spec.resolution.isNotBlank()) put("resolution", spec.resolution)
+                                if (hasDuration) put("duration", durationSeconds!!)
+                                if (audio != null) put("audio", audio)
+                                if (promptExtend != null) put("prompt_extend", promptExtend)
+                                if (seed != null) put("seed", seed)
+                                if (watermark != null) put("watermark", watermark)
+                            }
+                        }
                     }
-                    if (normalizedSize.isNotBlank() || hasDuration) {
-                        putJsonObject("parameters") {
-                            if (normalizedSize.isNotBlank()) put("size", normalizedSize)
-                            if (hasDuration) put("duration", durationSeconds!!)
+                    DashScopeVideoSchema.LEGACY_SIZE -> {
+                        val normalizedSize = normalizeDashScopeVideoSize(size).ifBlank {
+                            synthesizeSizeFromResolutionAndRatio(resolution, ratio, separator = '*')
+                        }
+                        if (normalizedSize.isNotBlank() || hasDuration || hasExtraParams) {
+                            putJsonObject("parameters") {
+                                if (normalizedSize.isNotBlank()) put("size", normalizedSize)
+                                if (hasDuration) put("duration", durationSeconds!!)
+                                if (audio != null) put("audio", audio)
+                                if (promptExtend != null) put("prompt_extend", promptExtend)
+                                if (seed != null) put("seed", seed)
+                                if (watermark != null) put("watermark", watermark)
+                            }
                         }
                     }
                 }
@@ -1172,10 +1703,17 @@ private val VIDEO_FAILURE_STATUSES = setOf("fail", "failure", "failed", "error",
 
 internal fun extractVideoTaskId(root: JsonObject): String? {
     val output = root["output"] as? JsonObject
-    return (root["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val data = root["data"] as? JsonObject
+    return (root["video_id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (root["videoId"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (root["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: (root["task_id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (output?.get("video_id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: (output?.get("task_id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: (output?.get("id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (data?.get("video_id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (data?.get("task_id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (data?.get("id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 }
 
 internal fun extractVideoTaskStatus(root: JsonObject): String {
@@ -1203,7 +1741,12 @@ private fun extractVideoFailureMessage(root: JsonObject, fallbackStatus: String)
  * - 含 `{id}` / `{task_id}` / `{taskId}` 占位：按模板替换为 `<taskId>`；
  * - 非空但不含占位符：在末尾拼接 `/<taskId>`。
  */
-internal fun resolveVideoPollPath(resolvedPath: String, resultPath: String, taskId: String): String {
+internal fun resolveVideoPollPath(
+    resolvedPath: String,
+    resultPath: String,
+    taskId: String,
+    model: String = ""
+): String {
     val cleanId = taskId.trim()
     require(
         cleanId.isNotEmpty() &&
@@ -1212,10 +1755,25 @@ internal fun resolveVideoPollPath(resolvedPath: String, resultPath: String, task
             cleanId.none { it == '/' || it == '\\' || it == '?' || it == '#' || it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }
     ) { "非法的异步视频任务 ID" }
     val encodedId = java.net.URLEncoder.encode(cleanId, "UTF-8").replace("+", "%20")
-    val tpl = resultPath.trim()
+    var tpl = resultPath.trim()
     if (tpl.isEmpty()) return "${resolvedPath.trimEnd('/')}/$encodedId"
-    for (placeholder in listOf("{id}", "{task_id}", "{taskId}")) {
-        if (tpl.contains(placeholder)) return tpl.replace(placeholder, encodedId)
+
+    val modelPlaceholders = listOf("{model}", "{model_name}", "{modelName}")
+    if (modelPlaceholders.any { tpl.contains(it) }) {
+        val cleanModel = model.trim()
+        require(cleanModel.isNotEmpty()) { "轮询路径模板包含 {model} 占位符，但未指定视频模型" }
+        val encodedModel = java.net.URLEncoder.encode(cleanModel, "UTF-8").replace("+", "%20")
+        for (mp in modelPlaceholders) {
+            if (tpl.contains(mp)) tpl = tpl.replace(mp, encodedModel)
+        }
     }
-    return "${tpl.trimEnd('/')}/$encodedId"
+
+    var replacedId = false
+    for (placeholder in listOf("{id}", "{task_id}", "{taskId}")) {
+        if (tpl.contains(placeholder)) {
+            tpl = tpl.replace(placeholder, encodedId)
+            replacedId = true
+        }
+    }
+    return if (replacedId) tpl else "${tpl.trimEnd('/')}/$encodedId"
 }

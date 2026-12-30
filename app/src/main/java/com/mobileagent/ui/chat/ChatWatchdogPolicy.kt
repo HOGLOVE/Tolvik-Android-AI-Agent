@@ -19,3 +19,13 @@ internal fun isStale(lastEventAtMs: Long, nowMs: Long, timeoutMs: Long): Boolean
 
 /** 单调毫秒时钟：不受系统 NTP / 手动校时跳变影响，且纯 JVM 单测安全。 */
 internal fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
+
+/** 单次巡检间隔超过该阈值，说明进程刚从系统冻结/深休眠恢复，给予一次宽限刷新不立即误杀。 */
+internal const val WATCHDOG_FREEZE_GAP_MS = 60_000L
+
+/** 判断两次巡检之间是否出现了明显的进程冻结/休眠空洞。 */
+internal fun shouldGrantFreezeGrace(
+    prevTickAtMs: Long,
+    nowMs: Long,
+    checkIntervalMs: Long = WATCHDOG_CHECK_INTERVAL_MS
+): Boolean = prevTickAtMs > 0L && (nowMs - prevTickAtMs) > maxOf(checkIntervalMs * 4L, WATCHDOG_FREEZE_GAP_MS)
