@@ -33,7 +33,19 @@ import com.mobileagent.ui.settings.V2EmptyState
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.mobileagent.ui.settings.V2Card
+import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.panels.AppConfirmDialog
 import com.mobileagent.ui.panels.AppCustomDialog
 import com.mobileagent.ui.panels.AppDialogPrimaryButton
@@ -116,8 +128,23 @@ fun WorkspaceListScreen(
         }
     }
 
-    val localItems = remember(workspaces) { workspaces.filter { it.uri.isEmpty() } }
-    val externalItems = remember(workspaces) { workspaces.filter { it.uri.isNotEmpty() } }
+    var query by rememberSaveable { mutableStateOf("") }
+    val trimmedQuery = query.trim().lowercase(java.util.Locale.ROOT)
+    val allLocalItems = remember(workspaces) { workspaces.filter { it.uri.isEmpty() } }
+    val allExternalItems = remember(workspaces) { workspaces.filter { it.uri.isNotEmpty() } }
+    val localItems = remember(allLocalItems, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) allLocalItems
+        else allLocalItems.filter { it.name.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) }
+    }
+    val externalItems = remember(allExternalItems, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) allExternalItems
+        else allExternalItems.filter { it.name.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) }
+    }
+    val activeWorkspaceName = remember(workspaces, activeUri, activeLocalId) {
+        workspaces.firstOrNull {
+            if (activeUri.isNotEmpty()) it.uri == activeUri else it.uri.isEmpty() && it.localId == activeLocalId
+        }?.name ?: workspaces.firstOrNull()?.name.orEmpty()
+    }
 
     Scaffold(
         topBar = {
@@ -170,6 +197,155 @@ fun WorkspaceListScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
+                V2Card(
+                    modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.sm)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.ws_overview_active),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = activeWorkspaceName.ifBlank { stringResource(R.string.workspace_picker_title) },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.sm),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(allLocalItems.size.toString(), style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            stringResource(R.string.ws_overview_local_count),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.sm),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(allExternalItems.size.toString(), style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            stringResource(R.string.ws_overview_external_count),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showAddLocalDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = stringResource(R.string.ws_add_local),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = Spacing.xs)
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { picker.launch(null) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = stringResource(R.string.ws_add_external),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = Spacing.xs)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (workspaces.size >= 4) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(stringResource(R.string.ws_search_hint)) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                        },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.mp_search_clear),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(Radius.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.page, vertical = Spacing.xs)
+                    )
+                }
+
+                if (trimmedQuery.isNotEmpty() && localItems.isEmpty() && externalItems.isEmpty()) {
+                    V2Card(modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.sm)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.xl),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Icon(
+                                Icons.Default.SearchOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.ws_search_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            FilledTonalButton(onClick = { query = "" }) {
+                                Text(stringResource(R.string.mp_clear_search))
+                            }
+                        }
+                    }
+                }
+
                 if (localItems.isNotEmpty()) {
                     V2Group(title = stringResource(R.string.ws_group_local)) {
                         localItems.forEach { item ->
@@ -490,6 +666,8 @@ fun WorkspaceScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showWorkspacePicker by remember { mutableStateOf(false) }
     var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showFileSearch by rememberSaveable { mutableStateOf(false) }
+    var fileQuery by rememberSaveable(state.currentDir) { mutableStateOf("") }
 
     // 有未保存改动时先弹窗确认，避免切换目录/文件时静默丢失编辑
     val guarded: (() -> Unit) -> Unit = { action ->
@@ -541,6 +719,17 @@ fun WorkspaceScreen(
                     }
                 },
                 actions = {
+                    if (state.editingPath == null && state.previewPath == null && state.entries.isNotEmpty()) {
+                        IconButton(onClick = {
+                            if (showFileSearch) fileQuery = ""
+                            showFileSearch = !showFileSearch
+                        }) {
+                            Icon(
+                                imageVector = if (showFileSearch) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = stringResource(R.string.ws_file_search_hint)
+                            )
+                        }
+                    }
                     if (state.editingPath == null && state.previewPath == null && state.currentDir.isNotBlank()) {
                         IconButton(onClick = { guarded { onNavigateUp() } }) {
                             Icon(Icons.Default.DriveFolderUpload, contentDescription = stringResource(R.string.ws_parent_dir))
@@ -613,12 +802,71 @@ fun WorkspaceScreen(
                     onSave = onSave
                 )
             } else {
-                FileList(
-                    entries = state.entries,
-                    onOpenDir = { guarded { onOpenDir(it) } },
-                    onOpenFile = { guarded { onOpenFile(it) } },
-                    onDelete = onDelete
-                )
+                val trimmedFileQuery = fileQuery.trim().lowercase(java.util.Locale.ROOT)
+                val filteredEntries = remember(state.entries, trimmedFileQuery) {
+                    if (trimmedFileQuery.isEmpty()) state.entries
+                    else state.entries.filter { it.name.lowercase(java.util.Locale.ROOT).contains(trimmedFileQuery) }
+                }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (showFileSearch) {
+                        OutlinedTextField(
+                            value = fileQuery,
+                            onValueChange = { fileQuery = it },
+                            placeholder = { Text(stringResource(R.string.ws_file_search_hint)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            trailingIcon = {
+                                if (fileQuery.isNotEmpty()) {
+                                    IconButton(onClick = { fileQuery = "" }) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.mp_search_clear),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(Radius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.page, vertical = Spacing.xs)
+                        )
+                    }
+                    if (trimmedFileQuery.isNotEmpty() && filteredEntries.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.xl),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Icon(
+                                Icons.Default.SearchOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.ws_file_search_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            FilledTonalButton(onClick = { fileQuery = "" }) {
+                                Text(stringResource(R.string.mp_clear_search))
+                            }
+                        }
+                    } else {
+                        FileList(
+                            entries = filteredEntries,
+                            onOpenDir = { guarded { onOpenDir(it) } },
+                            onOpenFile = { guarded { onOpenFile(it) } },
+                            onDelete = onDelete
+                        )
+                    }
+                }
             }
         }
         }

@@ -6,6 +6,7 @@ import com.mobileagent.R
 import com.mobileagent.data.prefs.*
 import com.mobileagent.model.LocalWorkspace
 import com.mobileagent.model.StoredWorkspace
+import com.mobileagent.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -158,7 +159,7 @@ class WorkspaceProvider(
         initReady.await()
         localMutex.withLock {
             val existing = _localWorkspaces.value
-            runCatching {
+            runCatchingCancellable {
                 val existingNames = existing.map { it.name } + builtinName()
                 val finalName = if (name.isBlank()) autoLocalName(existingNames) else name
                 val normalized = validateLocalWorkspaceName(finalName, existingNames).getOrThrow()
@@ -190,7 +191,7 @@ class WorkspaceProvider(
                 val existing = _localWorkspaces.value
                 val index = existing.indexOfFirst { it.id == id }
                 if (index < 0) return@withLock Result.failure(IllegalArgumentException("工作区不存在"))
-                runCatching {
+                runCatchingCancellable {
                     val others = existing.filterNot { it.id == id }.map { it.name } + builtinName()
                     val normalized = validateLocalWorkspaceName(newName, others).getOrThrow()
                     val updated = existing.toMutableList().apply {
@@ -220,7 +221,7 @@ class WorkspaceProvider(
                 val existing = _localWorkspaces.value
                 val entry = existing.firstOrNull { it.id == id }
                     ?: return@withLock Result.failure(IllegalArgumentException("工作区不存在"))
-                runCatching {
+                runCatchingCancellable {
                     val updated = existing.filterNot { it.id == id }
                     settingsStore.setLocalWorkspaces(updated)
                     _localWorkspaces.value = updated
@@ -255,7 +256,7 @@ class WorkspaceProvider(
         initReady.await()
         localMutex.withLock {
             val registered = settingsStore.settings.first().localWorkspaces.map { it.dirName }
-            runCatching {
+            runCatchingCancellable {
                 validateOrphanLocalDirName(dirName, registered).getOrThrow()
                 deleteLocalDirUnder(localRoot, dirName).getOrThrow()
             }

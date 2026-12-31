@@ -15,6 +15,7 @@ import com.mobileagent.model.TASK_TYPE_AI
 import com.mobileagent.model.TASK_TYPE_SHELL
 import com.mobileagent.model.ToolResult
 import kotlinx.coroutines.Dispatchers
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -138,8 +139,8 @@ class ScheduleTool(
         if (tasks.isEmpty()) return ToolResult.ok("(暂无定时任务)")
         return ToolResult.ok(tasks.joinToString("\n") { task ->
             val whenText = when (task.scheduleType) {
-                SCHEDULE_DAILY -> "每天 %02d:%02d".format(task.hour, task.minute)
-                SCHEDULE_WEEKLY -> "每周%s %02d:%02d".format(weekdayLabel(task.weekday), task.hour, task.minute)
+                SCHEDULE_DAILY -> "每天 %02d:%02d".format(Locale.US, task.hour, task.minute)
+                SCHEDULE_WEEKLY -> "每周%s %02d:%02d".format(Locale.US, weekdayLabel(task.weekday), task.hour, task.minute)
                 SCHEDULE_INTERVAL -> "每 ${task.intervalMinutes} 分钟"
                 else -> task.scheduleType
             }
@@ -302,8 +303,8 @@ class ScheduleTool(
 
     private fun describe(scheduleType: String, hour: Int, minute: Int, weekday: Int, interval: Int): String =
         when (scheduleType) {
-            SCHEDULE_DAILY -> "每天 %02d:%02d".format(hour, minute)
-            SCHEDULE_WEEKLY -> "每周%s %02d:%02d".format(weekdayLabel(weekday), hour, minute)
+            SCHEDULE_DAILY -> "每天 %02d:%02d".format(Locale.US, hour, minute)
+            SCHEDULE_WEEKLY -> "每周%s %02d:%02d".format(Locale.US, weekdayLabel(weekday), hour, minute)
             else -> "每 $interval 分钟"
         }
 

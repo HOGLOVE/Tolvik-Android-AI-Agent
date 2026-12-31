@@ -440,7 +440,14 @@ class MemoryTool(
         if (!clear && days == null) {
             return ToolResult.error("expire 需要 days（多少天后过期）或 clear=true（取消过期）")
         }
-        val expiresAt = if (clear) 0L else System.currentTimeMillis() + days!! * 86_400_000L
+        if (days != null && days > MAX_EXPIRE_DAYS) {
+            return ToolResult.error("days 超出上限（最多 $MAX_EXPIRE_DAYS 天）")
+        }
+        val expiresAt = if (clear) {
+            0L
+        } else {
+            System.currentTimeMillis() + requireNotNull(days).toLong() * 86_400_000L
+        }
 
         val pool = visiblePool()
         val targets = pool.filter { it.id in ids }
@@ -472,7 +479,7 @@ class MemoryTool(
         if (ids.isEmpty()) return null
         val clear = isTrue(args.stringArg("clear"))
         val days = positiveIntArg(args, "days")
-        if (!clear && days == null) return null
+        if (!clear && (days == null || days > MAX_EXPIRE_DAYS)) return null
         val targets = visiblePool().filter { it.id in ids }
         if (targets.isEmpty()) return "没有匹配的记忆，不会改动任何内容。"
         return buildString {
@@ -805,6 +812,9 @@ class MemoryTool(
 
         /** dedupe 单次最多返回多少组，避免大库一次刷屏。 */
         const val MAX_DEDUPE_GROUPS = 200
+
+        /** expire 允许的最大天数上限（100 年），防止极端大数生成异常时间戳。 */
+        const val MAX_EXPIRE_DAYS = 36_500
 
         /** 导出用 JSON：prettyPrint 让备份文件可读、可 diff；忽略未知键以兼容未来字段。 */
         private val EXPORT_JSON = Json {

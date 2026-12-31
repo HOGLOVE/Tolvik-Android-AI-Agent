@@ -322,4 +322,80 @@ class WrapUpStageTest {
             s.loopGuard(pendingToolCalls = 1, stall = 3, signal = null) is WrapUpStage.LoopGuard.Nudge
         )
     }
+
+    @Test
+    fun `switching tool or args in grace round disarms loop force stop`() {
+        val s = stage()
+        val loopKey = LoopDetector.argsKeyFor("run_shell", """{"cmd":"poll"}""")
+        val otherKey = LoopDetector.argsKeyFor("read_file", """{"path":"out.mp4"}""")
+
+        val grace = s.loopGuard(
+            pendingToolCalls = 1,
+            stall = 0,
+            signal = LoopDetector.Signal.FORCE_STOP,
+            roundCallKeys = setOf(loopKey),
+            triggerKey = loopKey
+        )
+        assertTrue(grace is WrapUpStage.LoopGuard.GraceRound)
+        assertTrue(s.forceStopArmed)
+
+        // 下一轮换了不同工具/参数跳出原循环 → 解除强停锁并放行
+        val resumed = s.loopGuard(
+            pendingToolCalls = 1,
+            stall = 0,
+            signal = null,
+            roundCallKeys = setOf(otherKey),
+            triggerKey = otherKey
+        )
+        assertEquals(WrapUpStage.LoopGuard.None, resumed)
+        assertFalse(s.forceStopArmed)
+    }
+
+    @Test
+    fun `repeating same loop key in grace round triggers hard stop`() {
+        val s = stage()
+        val loopKey = LoopDetector.argsKeyFor("run_shell", """{"cmd":"poll"}""")
+        s.loopGuard(
+            pendingToolCalls = 1,
+            stall = 0,
+            signal = LoopDetector.Signal.FORCE_STOP,
+            roundCallKeys = setOf(loopKey),
+            triggerKey = loopKey
+        )
+        assertEquals(
+            WrapUpStage.LoopGuard.HardStop,
+            s.loopGuard(
+                pendingToolCalls = 1,
+                stall = 0,
+                signal = LoopDetector.Signal.FORCE_STOP,
+                roundCallKeys = setOf(loopKey),
+                triggerKey = loopKey
+            )
+        )
+    }
+
+    @Test
+    fun `returning to same loop key after disarming hard stops immediately`() {
+        val s = stage()
+        val loopKey = LoopDetector.argsKeyFor("run_shell", """{"cmd":"poll"}""")
+        val otherKey = LoopDetector.argsKeyFor("read_file", """{"path":"out.mp4"}""")
+
+        // 首次命中 → 给一次宽限轮
+        assertTrue(
+            s.loopGuard(1, 0, LoopDetector.Signal.FORCE_STOP, setOf(loopKey), loopKey)
+                is WrapUpStage.LoopGuard.GraceRound
+        )
+        // 换工具跳出 → 解锁放行
+        assertEquals(
+            WrapUpStage.LoopGuard.None,
+            s.loopGuard(1, 0, null, setOf(otherKey), otherKey)
+        )
+        assertFalse(s.forceStopArmed)
+
+        // 再次回到同一 loopKey 触发 FORCE_STOP → 不再给第二次宽限轮，直接硬停
+        assertEquals(
+            WrapUpStage.LoopGuard.HardStop,
+            s.loopGuard(1, 0, LoopDetector.Signal.FORCE_STOP, setOf(loopKey), loopKey)
+        )
+    }
 }

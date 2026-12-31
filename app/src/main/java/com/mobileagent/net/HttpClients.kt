@@ -1,5 +1,6 @@
 package com.mobileagent.net
 
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -32,10 +33,18 @@ object HttpClients {
     val base: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
+            // 缩短空闲连接保活至 45s（低于常见 5G NAT / 反向代理 60s 静默回收阈值），
+            // 避免长工具执行后 HTTP/1.1 连接池残留半开 socket 触发 Broken pipe。
+            .connectionPool(ConnectionPool(5, 45, TimeUnit.SECONDS))
             // HTTP/2 协议帧心跳：防止息屏/移动网络 NAT 静默回收空闲长连接导致复用瞬间报网络错误。
             .pingInterval(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+    }
+
+    /** 清空共享连接池中的全部空闲连接（瞬时断网/Broken pipe 重试前调用，强制新握手）。 */
+    fun evictIdleConnections() {
+        base.connectionPool.evictAll()
     }
 
     /** 从共享地基派生一条 builder，调用方在其上覆写差异项后 `build()`。 */

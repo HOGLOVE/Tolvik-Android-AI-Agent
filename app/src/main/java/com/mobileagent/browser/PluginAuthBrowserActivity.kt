@@ -345,10 +345,12 @@ class PluginAuthBrowserActivity : ComponentActivity() {
         webViews.add(view)
         // 仅使用 WebMessageListener：浏览器侧按 allowedOriginRules 与 isMainFrame 校验来源；
         // 旧 WebView 不支持该特性时 fail-closed，不再回退到无主帧源校验的 addJavascriptInterface。
-        val useWebMessageListener = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-        if (!useWebMessageListener) {
+        val useWebMessageListener: Boolean
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            useWebMessageListener = false
             AppLog.error(TAG, "当前 WebView 不支持 WEB_MESSAGE_LISTENER，已拒绝注入登录桥（fail-closed）")
         } else {
+            useWebMessageListener = true
             val originRules = bridgeOriginRules()
             bridgeAliases.forEach { alias ->
                 runCatching {

@@ -11,6 +11,7 @@ import com.mobileagent.data.schedule.TaskNotifier
 import com.mobileagent.data.stats.TokenStatsRetention
 import com.mobileagent.util.AppLog
 import com.mobileagent.util.redact
+import com.mobileagent.util.runCatchingCancellable
 import com.mobileagent.net.ModelCapabilitiesCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,7 @@ class MobileAgentApp : Application() {
         // 失败只在日志里留痕，绝不影响启动。
         maintenance.launch {
             val locator = ServiceLocator.from(this@MobileAgentApp)
-            runCatching { TokenStatsRetention.prune(locator.tokenStatDao, locator.tokenStatArchiveDao, transactionRunner = locator.transactionRunner) }
+            runCatchingCancellable { TokenStatsRetention.prune(locator.tokenStatDao, locator.tokenStatArchiveDao, transactionRunner = locator.transactionRunner) }
             // 日志保留：按级别保留期 + 总预算清理；崩溃历史每个目录只留最近 CRASH_HISTORY_KEEP 份
             AppLog.prune()
             val crashDirs = listOfNotNull(File(filesDir, "workspace"), getExternalFilesDir(null), publicDownloadsDir())

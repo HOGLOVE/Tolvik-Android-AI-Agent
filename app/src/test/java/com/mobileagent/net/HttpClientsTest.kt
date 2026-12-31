@@ -82,4 +82,12 @@ class HttpClientsTest {
         assertTrue(HttpClients.base.pingIntervalMillis == 25_000)
         assertTrue(HttpClients.base.retryOnConnectionFailure)
     }
+
+    @Test
+    fun `清空共享连接池空闲连接不抛异常且仍共享池实例`() {
+        val poolBefore = HttpClients.base.connectionPool
+        HttpClients.evictIdleConnections()
+        assertSame(poolBefore, HttpClients.base.connectionPool)
+        assertTrue(HttpClients.base.connectionPool.idleConnectionCount() == 0)
+    }
 }

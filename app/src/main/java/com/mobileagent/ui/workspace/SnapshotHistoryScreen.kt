@@ -18,7 +18,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import com.mobileagent.ui.theme.Radius
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -133,6 +145,8 @@ fun SnapshotHistoryContent(
     var restoreTarget by remember { mutableStateOf<WorkspaceSnapshots.Entry?>(null) }
     var deleteTarget by remember { mutableStateOf<WorkspaceSnapshots.Entry?>(null) }
     var clearConfirm by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var onlyCurrentWorkspace by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     // 纯函数拿不到 Context，语言只能在这里判定一次；系统语言变了会重建 Activity
     val lang = remember { if (Locale.getDefault().language.startsWith("zh")) SummaryLang.ZH else SummaryLang.EN }
@@ -189,24 +203,101 @@ fun SnapshotHistoryContent(
                 state.isEmpty -> EmptyState()
                 else -> {
                     val reversedEntries = remember(state.entries) { state.entries.reversed() }
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    // 队列内部是旧 → 新；用户点进来是为了撤销「刚才那一步」，所以反过来展示
-                    items(reversedEntries, key = { it.id }) { entry ->
-                        SnapshotRow(
-                            entry = entry,
-                            lang = lang,
-                            now = now,
-                            expanded = expandedId == entry.id,
-                            busy = state.busyId == entry.id,
-                            sameWorkspace = state.activeWorkspaceName == entry.workspaceName,
-                            canDelete = onDelete != null,
-                            onToggle = {
-                                expandedId = if (expandedId == entry.id) null else entry.id
-                            },
-                            onRestore = { restoreTarget = entry },
-                            onDelete = { deleteTarget = entry }
+                    val filteredEntries = remember(
+                        reversedEntries,
+                        searchQuery,
+                        onlyCurrentWorkspace,
+                        state.activeWorkspaceName
+                    ) {
+                        val q = searchQuery.trim().lowercase()
+                        reversedEntries.filter { entry ->
+                            val wsOk = !onlyCurrentWorkspace || entry.workspaceName == state.activeWorkspaceName
+                            val qOk = q.isEmpty() ||
+                                entry.path.lowercase().contains(q) ||
+                                entry.toolName.lowercase().contains(q)
+                            wsOk && qOk
+                        }
+                    }
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(stringResource(R.string.snapui_search_hint)) },
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.snapui_search_clear),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        FilterChip(
+                            selected = onlyCurrentWorkspace,
+                            onClick = { onlyCurrentWorkspace = !onlyCurrentWorkspace },
+                            label = { Text(stringResource(R.string.snapui_filter_current_ws)) }
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.snapui_count_badge,
+                                filteredEntries.size,
+                                reversedEntries.size
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (filteredEntries.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.snapui_filter_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            // 队列内部是旧 → 新；用户点进来是为了撤销「刚才那一步」，所以反过来展示
+                            items(filteredEntries, key = { it.id }) { entry ->
+                                SnapshotRow(
+                                    entry = entry,
+                                    lang = lang,
+                                    now = now,
+                                    expanded = expandedId == entry.id,
+                                    busy = state.busyId == entry.id,
+                                    sameWorkspace = state.activeWorkspaceName == entry.workspaceName,
+                                    canDelete = onDelete != null,
+                                    onToggle = {
+                                        expandedId = if (expandedId == entry.id) null else entry.id
+                                    },
+                                    onRestore = { restoreTarget = entry },
+                                    onDelete = { deleteTarget = entry }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -328,13 +419,22 @@ private fun SnapshotRow(
             .clickable(onClick = onToggle)
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
-            Text(
-                text = SnapshotSummary.summaryLine(entry.toolName, entry.path, entry.before, entry.after, lang),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            val changeAction = remember(entry.id) { RestoreAction.of(entry.before, entry.after) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SnapshotChangeBadge(action = changeAction)
+                Text(
+                    text = SnapshotSummary.summaryLine(entry.toolName, entry.path, entry.before, entry.after, lang),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = SnapshotSummary.formatRelativeTime(entry.createdAt, now, lang),
@@ -402,12 +502,38 @@ private fun SnapshotRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = Spacing.sm)
                     )
-                    diffPreview.lines.forEach { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(Radius.sm),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = Spacing.xs)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = 4.dp)
+                        ) {
+                            diffPreview.lines.forEach { line ->
+                                val (lineBg, lineFg) = when {
+                                    line.startsWith("@@") -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) to MaterialTheme.colorScheme.primary
+                                    line.startsWith("+") -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f) to MaterialTheme.colorScheme.onTertiaryContainer
+                                    line.startsWith("-") -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f) to MaterialTheme.colorScheme.onErrorContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLowest to MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = lineFg,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(lineBg)
+                                        .padding(horizontal = Spacing.sm, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
                     if (diffPreview.hiddenCount > 0) {
                         Text(
@@ -502,5 +628,34 @@ private fun EmptyState() {
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun SnapshotChangeBadge(action: RestoreAction) {
+    val (labelRes, container, content) = when (action) {
+        RestoreAction.DELETE_FILE -> Triple(
+            R.string.snapui_change_created,
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer
+        )
+        RestoreAction.RECREATE_FILE -> Triple(
+            R.string.snapui_change_deleted,
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer
+        )
+        RestoreAction.OVERWRITE_FILE -> Triple(
+            R.string.snapui_change_modified,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    }
+    Surface(shape = RoundedCornerShape(Radius.sm), color = container) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            color = content,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }

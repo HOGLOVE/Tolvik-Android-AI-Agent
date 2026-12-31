@@ -662,7 +662,7 @@ internal fun GlobalAssistantDetail(
                     // label 只放字段名，数值交给 valueText，避免重复显示（从现有资源派生，不新增 string）。
                     LabeledSlider(
                         label = stringResource(R.string.asst_temperature, "").substringBefore("：").substringBefore(":").trim(),
-                        valueText = "%.2f".format(temperatureDraft),
+                        valueText = String.format(java.util.Locale.US, "%.2f", temperatureDraft),
                         value = temperatureDraft,
                         valueRange = 0f..2f,
                         steps = 19,

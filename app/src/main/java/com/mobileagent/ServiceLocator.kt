@@ -29,6 +29,7 @@ import com.mobileagent.model.DEFAULT_PERSONA_ID
 import com.mobileagent.net.ApiKeyPoolManager
 import com.mobileagent.net.OpenAiClient
 import com.mobileagent.util.AppLog
+import com.mobileagent.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -398,7 +399,7 @@ class ServiceLocator(private val context: Context) {
     init {
         // 工具集版本升级时重置默认启用集（排除 run_shell），保证新增工具（如 edit_file）可用。
         appScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val installedToolsVersion = settingsStore.toolsVersion.first()
                 // 既有版本用既定行为初始化/重置默认工具集；本轮只新增两个低风险只读工具，
                 // 通过原子 add 合并，避免因小版本加工具而抹掉用户已有的工具开关偏好。
@@ -428,59 +429,57 @@ class ServiceLocator(private val context: Context) {
         }
         // 清存量孤儿任务状态（1.23.13 之前删会话不会连带清它）；幂等，没有孤儿时 0 行
         appScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val purged = chatRepository.purgeOrphanTaskStates()
                 if (purged > 0) AppLog.info("data", "已清理 $purged 条孤儿任务状态")
             }
-            runCatching {
+            runCatchingCancellable {
                 val purgedCalls = chatRepository.purgeOrphanToolCalls()
                 if (purgedCalls > 0) AppLog.info("data", "已清理 $purgedCalls 条孤儿工具调用记录")
             }
         }
         // 先完成设置与加密 Key 池首帧加载，再启动依赖它们的定时任务与扩展加载，避免早期读到默认值。
         appScope.launch {
-            runCatching { cachedSettings = settingsStore.settings.first() }
+            runCatchingCancellable { cachedSettings = settingsStore.settings.first() }
                 .onFailure { AppLog.error("settings", "初始化读取设置失败：${it.message}") }
-            runCatching { apiKeyPoolManager.replaceAllPools(settingsStore.providerKeyPools()) }
+            runCatchingCancellable { apiKeyPoolManager.replaceAllPools(settingsStore.providerKeyPools()) }
                 .onFailure { AppLog.error("api-key-pool", "初始化加载 Key 池失败：${it.message}") }
-            appScope.launch { runCatching { scheduledTaskRepository.rescheduleAll() } }
+            appScope.launch { runCatchingCancellable { scheduledTaskRepository.rescheduleAll() } }
             appScope.launch {
-                runCatching { extensionRepository.start() }
-                runCatching {
+                runCatchingCancellable { extensionRepository.start() }
+                runCatchingCancellable {
                     extensionRepository.pluginList.collect { plugins ->
-                        runCatching { pluginProviderRegistry.sync(plugins) }
+                        runCatchingCancellable { pluginProviderRegistry.sync(plugins) }
                     }
                 }
             }
             // 把请求期间变化的健康状态合并回现有池 JSON；只保存计数/冷却元数据，不碰密钥密文。
             appScope.launch {
-                runCatching {
+                runCatchingCancellable {
                     apiKeyPoolManager.healthVersion.debounce(350).collect {
-                        runCatching {
+                        runCatchingCancellable {
                             settingsStore.persistApiKeyPoolHealth(apiKeyPoolManager.healthSnapshot())
                         }.onFailure { error ->
                             AppLog.error("api-key-pool", "保存 Key 健康状态失败：${error.message}")
                         }
                     }
                 }.onFailure { error ->
-                    if (error is kotlinx.coroutines.CancellationException) throw error
                     AppLog.error("api-key-pool", "Key 健康状态订阅异常终止：${error.message}")
                 }
             }
-            runCatching {
+            runCatchingCancellable {
                 settingsStore.settings.collect { cachedSettings = it }
             }.onFailure { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
                 AppLog.error("settings", "设置缓存订阅异常终止：${error.message}")
             }
         }
         // 20→21 一次性回填：把升级前的存量会话（personaId=-1）归到当时的活跃助手。
-        appScope.launch { runCatching { backfillSessionPersona() } }
+        appScope.launch { runCatchingCancellable { backfillSessionPersona() } }
         // 工作区切换后重建常驻 shell：proot 的 -b 绑定只在进程启动时生效，
         // 不重建的话终端 /workspace 会一直指向切换前的目录。
         // drop(1) 跳过 StateFlow 的初始值——启动时没有会话可重建，也不需要提示。
         appScope.launch {
-            workspaceProvider.current.drop(1).collect { runCatching { terminalSessions.restartAll() } }
+            workspaceProvider.current.drop(1).collect { runCatchingCancellable { terminalSessions.restartAll() } }
         }
     }
 
@@ -498,7 +497,7 @@ class ServiceLocator(private val context: Context) {
      */
     private suspend fun backfillSessionPersona() {
         if (settingsStore.personaBackfillDone()) return
-        runCatching {
+        runCatchingCancellable {
             val active = settingsStore.settings.first().activePersonaId
             if (active >= 0) {
                 val moved = database.sessionDao()

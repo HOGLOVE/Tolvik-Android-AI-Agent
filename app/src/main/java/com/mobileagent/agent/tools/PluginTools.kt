@@ -119,6 +119,7 @@ internal fun collectZipEntries(workspace: Workspace, root: String): List<Pair<St
 
 /** 解压安全条目规范化：拒绝绝对路径、反斜杠穿越、空段与 `..`。 */
 internal fun sanitizeZipEntryPath(rawName: String): String? {
+    if (rawName.any { it < ' ' || it == '\u007F' }) return null
     val normalized = rawName.replace('\\', '/').trimStart()
     if (normalized.isEmpty() || normalized.startsWith("/") || normalized.contains(':')) return null
     val parts = normalized.split('/')
@@ -152,12 +153,28 @@ internal fun readSafeZipEntries(
                     throw IllegalArgumentException("压缩包总条目数超过上限（$maxEntries）")
                 }
                 if (entry.isDirectory) {
+                    while (true) {
+                        val read = zis.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxTotalBytes) {
+                            throw IllegalArgumentException("解压总大小超过上限（${maxTotalBytes / 1024 / 1024} MB）")
+                        }
+                    }
                     zis.closeEntry()
                     continue
                 }
                 val safeRel = sanitizeZipEntryPath(entry.name)
                     ?: throw IllegalArgumentException("检测到非法压缩条目路径：${entry.name}")
                 if (!include(safeRel)) {
+                    while (true) {
+                        val read = zis.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxTotalBytes) {
+                            throw IllegalArgumentException("解压总大小超过上限（${maxTotalBytes / 1024 / 1024} MB）")
+                        }
+                    }
                     zis.closeEntry()
                     continue
                 }

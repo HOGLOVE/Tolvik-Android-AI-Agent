@@ -61,6 +61,28 @@ class LoopDetectorTest {
         d.onCall("run_shell", """{"cmd":"make"}""", "v2", true)
         assertNull(d.evaluate(readOnly))
     }
+
+    @Test
+    fun `evolving polling results do not force stop at five calls`() {
+        val d = LoopDetector()
+        val args = """{"cmd":"curl status"}"""
+        repeat(5) { idx ->
+            d.onCall("run_shell", args, "status=running progress=${idx * 20}%", true)
+        }
+        val signal = d.evaluate(readOnly)
+        assertTrue(signal == LoopDetector.Signal.NUDGE || signal == null)
+        assertFalse(signal == LoopDetector.Signal.FORCE_STOP)
+    }
+
+    @Test
+    fun `evolving polling results still hit safety cap at ten calls`() {
+        val d = LoopDetector()
+        val args = """{"cmd":"curl status"}"""
+        repeat(LoopDetector.FORCE_STOP_EVOLVING_SAME_ARGS) { idx ->
+            d.onCall("run_shell", args, "tick=$idx", true)
+        }
+        assertEquals(LoopDetector.Signal.FORCE_STOP, d.evaluate(readOnly))
+    }
 }
 
 class ProgressTrackerTest {

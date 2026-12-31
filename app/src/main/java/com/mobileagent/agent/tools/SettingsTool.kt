@@ -51,45 +51,6 @@ import kotlinx.serialization.json.putJsonObject
  * - 新增 list_providers / switch_provider（AUTO 原子切换）/ update_provider（CONFIRM 原地改非密钥项）；
  * - 所有写入回显「旧值 → 新值」，并提供最近 10 步 undo 一键撤回（绝不留存明文密钥）。
  */
-/**
- * 存放在 SharedPreferences（而非 DataStore）里的同步设置桥接接口，
- * 解耦 Android Context 与纯 JVM 单元测试。
- */
-interface LocalSettingsBridge {
-    fun readLanguage(): String
-    fun writeLanguage(value: String)
-    fun readContainerCompat(): Boolean
-    fun writeContainerCompat(value: Boolean)
-    fun readUndoJson(): String = ""
-    fun writeUndoJson(json: String) {}
-    fun readProfilesJson(): String = ""
-    fun writeProfilesJson(json: String) {}
-}
-
-/** 基于 [LanguageStore]、[LinuxCompatStore] 与私有 SharedPreferences 的默认实现。 */
-class AndroidLocalSettingsBridge(private val context: Context) : LocalSettingsBridge {
-    private val appContext = context.applicationContext
-    private val prefs by lazy {
-        appContext.getSharedPreferences("settings_tool_prefs", Context.MODE_PRIVATE)
-    }
-    override fun readLanguage(): String = LanguageStore.read(appContext).name
-    override fun writeLanguage(value: String) {
-        LanguageStore.write(appContext, AppLanguage.valueOf(value))
-    }
-    override fun readContainerCompat(): Boolean = LinuxCompatStore.read(appContext)
-    override fun writeContainerCompat(value: Boolean) {
-        LinuxCompatStore.write(appContext, value)
-    }
-    override fun readUndoJson(): String = prefs.getString("undo_stack", "").orEmpty()
-    override fun writeUndoJson(json: String) {
-        prefs.edit().putString("undo_stack", json).apply()
-    }
-    override fun readProfilesJson(): String = prefs.getString("profiles", "").orEmpty()
-    override fun writeProfilesJson(json: String) {
-        prefs.edit().putString("profiles", json).apply()
-    }
-}
-
 class SettingsTool(
     private val settingsStore: SettingsStore,
     /** 确认卡文案；默认中文兜底，应用内装配传 [AndroidPreviewStrings]。 */
@@ -120,18 +81,36 @@ class SettingsTool(
         data class RedactedPlaceholder(val summary: String) : UndoEntry()
     }
 
-    @Serializable
-    private data class SettingsProfile(
-        val name: String,
-        val values: Map<String, String>
-    )
-
     private val stateJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private val undoLock = Any()
     private var undoLoaded = false
     private val undoStack = ArrayDeque<UndoEntry>()
     @Volatile
     private var extensionHealthProvider: (suspend () -> ExtensionHealthSnapshot)? = null
+
+    private fun valueReader(): SettingsValueReader = SettingsValueReader(
+        settingsStore = settingsStore,
+        localBridge = localBridge,
+        encodeJson = ENCODE_JSON
+    )
+
+    private fun batchExecutor(): SettingsBatchExecutor = SettingsBatchExecutor(
+        settingsStore = settingsStore,
+        currentValues = { currentValues() },
+        applyValue = { k, v -> applyValue(k, v) },
+        proposeHint = { spec -> proposeHint(spec) },
+        formatDisplayValue = { k, raw -> formatDisplayValue(k, raw) },
+        compact = { text -> compact(text) },
+        recordSettingsUndo = { pairs, summary -> pushUndo(UndoEntry.Settings(pairs, summary)) }
+    )
+
+    private fun profileManager(): SettingsProfileManager = SettingsProfileManager(
+        localBridge = localBridge,
+        stateJson = STATE_JSON,
+        currentValues = { currentValues() },
+        applyValue = { k, v -> applyValue(k, v) },
+        recordSettingsUndo = { pairs, summary -> pushUndo(UndoEntry.Settings(pairs, summary)) }
+    )
 
     /** 挂载扩展健康快照提供器（供 diagnose 检测未信任代码插件与空工具 MCP 服务）。 */
     internal fun attachExtensionHealthProvider(
@@ -322,9 +301,7 @@ class SettingsTool(
                 if (globalAllow) return false
                 val name = args.stringArg("name").trim()
                 if (name.isEmpty()) return false
-                val profile = synchronized(PROFILE_LOCK) {
-                    readProfiles().firstOrNull { it.name.equals(name, ignoreCase = true) }
-                } ?: return false
+                val profile = profileManager().findProfile(name) ?: return false
                 profile.values.keys.any { key ->
                     val spec = SettingsKeys.spec(key)
                     spec != null && requiresConfirmForSpec(spec, globalAllow = false)
@@ -338,7 +315,7 @@ class SettingsTool(
     override suspend fun preview(args: JsonObject): String? {
         return when (args.stringArg("action", "get")) {
             "set" -> previewSettingsItems(
-                listOf(BatchItem(args.stringArg("key").trim(), args["value"].asSettingValueString().orEmpty()))
+                listOf(SettingsBatchItem(args.stringArg("key").trim(), args["value"].asSettingValueString().orEmpty()))
             )
             "batch" -> previewSettingsItems(parseBatch(args))
             "patch" -> previewPatch(args)
@@ -364,16 +341,14 @@ class SettingsTool(
             "load_profile" -> {
                 val name = args.stringArg("name").trim()
                 if (name.isEmpty()) return null
-                val profile = synchronized(PROFILE_LOCK) {
-                    readProfiles().firstOrNull { it.name.equals(name, ignoreCase = true) }
-                } ?: return null
-                previewSettingsItems(profile.values.map { (k, v) -> BatchItem(k, v) })
+                val profile = profileManager().findProfile(name) ?: return null
+                previewSettingsItems(profile.values.map { (k, v) -> SettingsBatchItem(k, v) })
             }
             else -> null
         }
     }
 
-    private suspend fun previewSettingsItems(items: List<BatchItem>): String? {
+    private suspend fun previewSettingsItems(items: List<SettingsBatchItem>): String? {
         val confirmItems = items.filter { SettingsKeys.spec(it.key)?.level == SettingsKeys.Level.CONFIRM }
         if (confirmItems.isEmpty()) return null
         val current = maskedValues()
@@ -472,72 +447,9 @@ class SettingsTool(
 
     // ---------------------------------------------------------------- keys
 
-    private fun renderKeys(args: JsonObject): String {
-        val query = args.stringArg("query").trim()
-        val group = args.stringArg("group").trim()
-        val filtered = SettingsPatch.filterSpecs(SettingsKeys.all, query = query, group = group)
-        if (filtered.isEmpty()) {
-            return "未找到匹配的设置键（query=${query.ifEmpty { "(无)" }}, group=${group.ifEmpty { "(无)" }}）"
-        }
-        return buildString {
-            filtered.groupBy { it.group }.forEach { (grp, specs) ->
-                append("## $grp\n")
-                specs.forEach { spec ->
-                    val patchTag = when {
-                        spec.key in SettingsPatch.objectJsonKeys -> ", 支持patch对象"
-                        spec.key in SettingsPatch.arrayJsonKeys -> ", 支持patch数组"
-                        else -> ""
-                    }
-                    append("${spec.key} (${spec.typeLabel}, ${spec.level.label}$patchTag) — ${spec.description}\n")
-                }
-            }
-            append("\n等级说明：auto=直接写；confirm=弹确认卡片后写；propose=权限/凭证类，需去设置页手动改。")
-        }
-    }
+    private fun renderKeys(args: JsonObject): String = valueReader().renderKeys(args)
 
-    // ---------------------------------------------------------------- get
-
-    private suspend fun renderValues(args: JsonObject): String {
-        val values = maskedValues()
-        val requested = SettingsPatch.parseRequestedKeys(
-            singleKey = args.stringArg("key"),
-            keysArg = args.stringArg("keys")
-        )
-        if (requested.isNotEmpty()) {
-            return buildString {
-                requested.forEach { key ->
-                    val spec = SettingsKeys.spec(key)
-                    if (spec == null) {
-                        append("$key = (未知设置项)\n")
-                    } else {
-                        val raw = values[key].orEmpty()
-                        // 显式查单键/多键时不截断，防止模型拿残缺 JSON 写回丢数据
-                        append("$key = ${raw.ifEmpty { "(空)" }}\n")
-                    }
-                }
-            }.trimEnd()
-        }
-
-        val groupFilter = args.stringArg("group").trim()
-        val specs = SettingsPatch.filterSpecs(SettingsKeys.all, group = groupFilter)
-        if (specs.isEmpty()) {
-            return "未找到分组「$groupFilter」的设置项"
-        }
-        return buildString {
-            specs.groupBy { it.group }.forEach { (group, groupSpecs) ->
-                append("## $group\n")
-                groupSpecs.forEach { spec ->
-                    val raw = values[spec.key].orEmpty()
-                    val shown = when {
-                        raw.isEmpty() -> "(空)"
-                        raw.length > 120 -> raw.take(120) + "…（用 action=get, key=${spec.key} 查完整值）"
-                        else -> raw
-                    }
-                    append("${spec.key} = $shown\n")
-                }
-            }
-        }
-    }
+    private suspend fun renderValues(args: JsonObject): String = valueReader().renderValues(args)
 
     /** 确认卡片单行上限：JSON 类新值不截断会把浮层撑到一屏。 */
     private fun shrink(text: String): String = if (text.length > 160) text.take(160) + "…" else text
@@ -559,143 +471,9 @@ class SettingsTool(
         }
     }
 
-    /**
-     * 展示用副本：凭证与「可能含凭证的结构」一律掩码。
-     */
-    private suspend fun maskedValues(): Map<String, String> {
-        val raw = currentValues().toMutableMap()
-        raw["api_key"] = raw["api_key"].orEmpty().let { if (it.isEmpty()) "(未配置)" else SettingsMasking.secret(it) }
-        raw["github_token"] =
-            raw["github_token"].orEmpty().let { if (it.isEmpty()) "(未配置)" else SettingsMasking.secret(it) }
-        raw["extra_headers"] = SettingsMasking.headers(raw["extra_headers"].orEmpty())
-        raw["provider_configs"] = summarizeProviders()
-        return raw
-    }
+    private suspend fun maskedValues(): Map<String, String> = valueReader().maskedValues()
 
-    /** 供应商配置只报数量与 id。 */
-    private suspend fun summarizeProviders(): String =
-        SettingsMasking.providerSummary(settingsStore.settings.first().providerConfigs.map { it.providerId })
-
-    /** 读取全部键的当前值（JSON 类键序列化回文本），用于 get、patch、确认预览与回滚。 */
-    private suspend fun currentValues(): Map<String, String> {
-        val s = settingsStore.settings.first()
-        val t = settingsStore.themeSettings.first()
-        val memory = settingsStore.memoryRecallConfig()
-        val chatParamPresets = settingsStore.chatParamPresetsRaw.first()
-        val chatParamBindings = settingsStore.chatParamBindingsRaw.first()
-        val json = ENCODE_JSON
-        fun list(values: List<String>): String =
-            json.encodeToString(ListSerializer(String.serializer()), values)
-        return mapOf(
-            "model" to s.model,
-            "temperature" to s.temperature.toString(),
-            "max_tool_rounds" to s.maxToolRounds.toString(),
-            "thinking_level" to s.thinkingLevel.name,
-            "verbosity" to s.verbosity.name,
-            "stream_enabled" to s.streamEnabled.toString(),
-            "auto_compress" to s.autoCompress.toString(),
-            "context_window_tokens" to s.contextWindowTokens.toString(),
-            "fallback_model" to s.fallbackModel,
-            "image_model" to s.imageModel,
-            "video_model" to s.videoModel,
-            "quick_model" to s.quickModel,
-            "translate_model" to s.translateModel,
-            "ocr_model" to s.ocrModel,
-            "compress_model" to s.compressModel,
-            "task_model_overrides" to json.encodeToString(
-                MapSerializer(String.serializer(), String.serializer()), s.taskModelOverrides
-            ),
-            "sub_agent_model" to s.subAgentModel,
-            "stt_model" to s.sttModel,
-            "embedding_model" to s.embeddingModel,
-            "auto_memory" to s.autoMemory.toString(),
-            "memory_top_k" to memory.topK.toString(),
-            "memory_per_category_quota" to memory.perCategoryQuota.toString(),
-            "memory_budget_chars" to memory.budgetChars.toString(),
-            "memory_category_order" to list(memory.categoryOrder),
-            "memory_triggers" to json.encodeToString(
-                MapSerializer(String.serializer(), ListSerializer(String.serializer())), memory.triggers
-            ),
-            "recall_presets" to s.recallPresets,
-            "active_recall_preset" to s.activeRecallPresetId,
-            "sub_agent_enabled" to ("spawn_agent" in s.enabledTools).toString(),
-            "sub_agent_concurrency" to s.subAgentConcurrency.toString(),
-            "sub_agent_max_rounds" to s.subAgentMaxRounds.toString(),
-            "sub_agent_team_budget" to s.subAgentTeamBudget.toString(),
-            "sub_agent_tools" to s.subAgentTools,
-            "sub_agent_roles" to s.subAgentRoles,
-            "app_language" to (localBridge?.readLanguage() ?: "(未接入)"),
-            "theme_mode" to t.mode.name,
-            "theme_palette" to t.palette.name,
-            "custom_theme_palette" to json.encodeToString(ThemeCustomPalette.serializer(), t.customPalette),
-            "dynamic_color" to t.dynamicColor.toString(),
-            "amoled" to t.amoled.toString(),
-            "smooth_stream" to t.smoothStream.toString(),
-            "bubble_opacity" to t.bubbleOpacity.toString(),
-            "chat_font_scale" to t.chatFontScale.toString(),
-            "show_model_name" to t.showModelName.toString(),
-            "show_timestamp" to t.showTimestamp.toString(),
-            "show_message_meta" to t.showMessageMeta.toString(),
-            "show_user_avatar" to t.showUserAvatar.toString(),
-            "show_task_progress" to t.showTaskProgress.toString(),
-            "system_prompt" to s.systemPrompt,
-            "active_persona_id" to s.activePersonaId.toString(),
-            "quick_prompts" to json.encodeToString(
-                ListSerializer(com.mobileagent.model.QuickPrompt.serializer()), s.quickPrompts
-            ),
-            "sidecar_enabled" to json.encodeToString(
-                MapSerializer(String.serializer(), Boolean.serializer()),
-                SidecarKind.entries.associate { it.key to s.sidecarEnabledFor(it) }
-            ),
-            "sidecar_prompts" to json.encodeToString(
-                MapSerializer(String.serializer(), String.serializer()),
-                s.sidecarPrompts
-            ),
-            "favorite_models" to list(s.favoriteModels),
-            "chat_param_presets" to chatParamPresets,
-            "chat_param_bindings" to chatParamBindings,
-            "daily_token_limit" to s.dailyTokenLimit.toString(),
-            "session_token_limit" to s.sessionTokenLimit.toString(),
-            "daily_cost_limit_usd" to s.dailyCostLimitUsd.toString(),
-            "input_price_per_m" to s.inputPricePerM.toString(),
-            "output_price_per_m" to s.outputPricePerM.toString(),
-            "workspaces" to json.encodeToString(
-                ListSerializer(com.mobileagent.model.StoredWorkspace.serializer()), s.workspaces
-            ),
-            "local_workspaces" to json.encodeToString(
-                ListSerializer(com.mobileagent.model.LocalWorkspace.serializer()), s.localWorkspaces
-            ),
-            "active_workspace" to s.activeWorkspaceUri,
-            "active_local_workspace_id" to s.activeLocalWorkspaceId,
-            "perf_mode" to s.perfMode.name,
-            "browser_eval_enabled" to s.browserEvalEnabled.toString(),
-            "tool_transport_preference" to s.toolTransportPreference.name,
-            "model_capability_overrides" to s.modelCapabilityOverrides,
-            "voice_stt_engine" to s.voiceSttEngine.name,
-            "lazy_plugin_schemas" to s.lazyPluginSchemas.toString(),
-            "container_compat_mode" to (localBridge?.readContainerCompat()?.toString() ?: "(未接入)"),
-            "mount_sdcard" to s.mountSdcard.toString(),
-            "base_url" to s.baseUrl,
-            "api_path" to s.apiPath,
-            "extra_headers" to s.extraHeaders,
-            "provider_id" to s.providerId,
-            "api_key" to s.apiKey,
-            "github_token" to s.githubToken,
-            "github_client_id" to s.githubClientId,
-            "github_login" to s.githubLogin,
-            "github_name" to s.githubName,
-            "provider_key_pool" to "（按供应商配置，敏感不展开）",
-            "provider_cleartext_hosts" to "（按供应商配置）",
-            "tool_permission" to s.toolPermission.name,
-            "enabled_tools" to json.encodeToString(SetSerializer(String.serializer()), s.enabledTools),
-            "shell_allowlist" to s.shellAllowlist,
-            "root_channel" to s.rootChannel.toString(),
-            "search_enabled" to s.searchEnabled.toString(),
-            "preferred_read_url_adapter" to s.preferredReadUrlAdapter,
-            "device_vision" to s.deviceVision.toString(),
-            "confirm_high_risk" to s.confirmHighRisk.toString()
-        )
-    }
+    private suspend fun currentValues(): Map<String, String> = valueReader().currentValues()
 
     // ---------------------------------------------------------------- set
 
@@ -794,100 +572,9 @@ class SettingsTool(
 
     // ---------------------------------------------------------------- batch
 
-    private data class BatchItem(val key: String, val value: String)
+    private fun parseBatch(args: JsonObject): List<SettingsBatchItem> = parseSettingsBatch(args)
 
-    private fun parseBatch(args: JsonObject): List<BatchItem> {
-        val text = args.stringArg("items").trim()
-        if (text.isEmpty()) return emptyList()
-        val array = runCatching { Json.parseToJsonElement(text).jsonArray }.getOrNull() ?: return emptyList()
-        return array.mapNotNull { element ->
-            val obj = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
-            val key = (obj["key"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            val value = obj["value"]?.asSettingValueString().orEmpty()
-            if (key.isEmpty()) null else BatchItem(key, value)
-        }
-    }
-
-    /**
-     * 批量修改：先全部校验（未知键/非法值一律不写），再按顺序写入；
-     * 中途失败则把已写的键恢复为旧值——避免留下半配置。
-     */
-    private suspend fun setBatch(args: JsonObject): ToolResult {
-        val items = parseBatch(args)
-        if (items.isEmpty()) return ToolResult.error("batch 需要非空的 items（JSON 数组）")
-
-        val errors = mutableListOf<String>()
-        val plan = mutableListOf<Pair<SettingsKeys.Spec, String>>()
-        items.forEach { item ->
-            val spec = SettingsKeys.spec(item.key)
-            when {
-                spec == null -> errors += "未知设置项「${item.key}」"
-                spec.level == SettingsKeys.Level.PROPOSE -> errors += proposeHint(spec)
-                else -> when (val parsed = SettingsKeys.parse(spec, item.value)) {
-                    is SettingsKeys.Result.Err -> errors += "${item.key}：${parsed.message}"
-                    is SettingsKeys.Result.Ok -> {
-                        if (spec.key == "sub_agent_model" && parsed.normalized.contains('@')) {
-                            val known = knownProviderIds(settingsStore.settings.first())
-                            if (parseModelRef(parsed.normalized, known) == null) {
-                                errors += "sub_agent_model 的供应商前缀无法识别：${parsed.normalized}"
-                            } else {
-                                plan += spec to parsed.normalized
-                            }
-                        } else {
-                            plan += spec to parsed.normalized
-                        }
-                    }
-                }
-            }
-        }
-        if (errors.isNotEmpty()) {
-            return ToolResult.error("批量修改未执行，先修正这些问题：\n" + errors.joinToString("\n") { "• $it" })
-        }
-
-        val before = currentValues()
-        val applied = mutableListOf<SettingsKeys.Spec>()
-        try {
-            plan.forEach { (spec, value) ->
-                applyValue(spec.key, value)
-                applied += spec
-            }
-        } catch (e: CancellationException) {
-            if (applied.isNotEmpty()) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    applied.asReversed().forEach { spec ->
-                        runCatching { applyValue(spec.key, before[spec.key].orEmpty()) }
-                    }
-                }
-            }
-            throw e
-        } catch (e: Exception) {
-            val rollbackFailed = mutableListOf<String>()
-            if (applied.isNotEmpty()) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    applied.asReversed().forEach { spec ->
-                        try {
-                            applyValue(spec.key, before[spec.key].orEmpty())
-                        } catch (_: Exception) {
-                            rollbackFailed += spec.key
-                        }
-                    }
-                }
-            }
-            val tail = if (rollbackFailed.isEmpty()) {
-                "已回滚"
-            } else {
-                "回滚失败：${rollbackFailed.joinToString("、")}（请到设置页核对这几项）"
-            }
-            return ToolResult.error("批量修改中途失败，$tail：${e.message ?: "未知错误"}")
-        }
-
-        val undoPairs = plan.map { (spec, _) -> spec.key to before[spec.key].orEmpty() }
-        pushUndo(UndoEntry.Settings(undoPairs, "批量 ${plan.size} 项（${plan.joinToString("、") { it.first.key }}）"))
-        val details = plan.joinToString("\n") { (spec, value) ->
-            "• ${spec.key}：${compact(formatDisplayValue(spec.key, before[spec.key].orEmpty()))} → ${compact(formatDisplayValue(spec.key, value))}"
-        }
-        return ToolResult.ok("已批量修改 ${plan.size} 项：\n$details")
-    }
+    private suspend fun setBatch(args: JsonObject): ToolResult = batchExecutor().setBatch(args)
 
     // ---------------------------------------------------------------- providers（非密钥安全操作）
 
@@ -1071,12 +758,6 @@ class SettingsTool(
         return ToolResult.ok("已重置 preferred_read_url_adapter：$current → (自动)")
     }
 
-    private fun kotlinx.serialization.json.JsonElement?.asSettingValueString(): String? = when (this) {
-        is kotlinx.serialization.json.JsonPrimitive -> contentOrNull
-        is kotlinx.serialization.json.JsonObject, is kotlinx.serialization.json.JsonArray -> toString()
-        else -> null
-    }
-
     /** 仅允许在已启用且已信任的网页读取器白名单内切换，或传空串重置为自动。 */
     private suspend fun setReadUrlAdapter(args: JsonObject): ToolResult {
         val target = (args["value"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
@@ -1095,102 +776,13 @@ class SettingsTool(
         return ToolResult.ok("已切换 preferred_read_url_adapter：${current.ifBlank { "(自动)" }} → $matched")
     }
 
-    private fun readProfiles(): List<SettingsProfile> {
-        val raw = localBridge?.readProfilesJson().orEmpty()
-        if (raw.isBlank()) return emptyList()
-        return runCatching {
-            stateJson.decodeFromString(ListSerializer(SettingsProfile.serializer()), raw)
-        }.getOrDefault(emptyList())
-    }
+    private suspend fun saveProfile(args: JsonObject): ToolResult = profileManager().saveProfile(args)
 
-    private fun writeProfiles(profiles: List<SettingsProfile>): Boolean {
-        val bridge = localBridge ?: return false
-        val encoded = stateJson.encodeToString(ListSerializer(SettingsProfile.serializer()), profiles)
-        bridge.writeProfilesJson(encoded)
-        return true
-    }
+    private fun listProfiles(): ToolResult = profileManager().listProfiles()
 
-    /** 配置方案仅收录非凭证、非 PROPOSE、非 strictConfirm 的安全偏好键。 */
-    private fun profileSafeKeys(): Set<String> = SettingsKeys.all
-        .filter { !it.secret && it.level != SettingsKeys.Level.PROPOSE && it.key !in SettingsPatch.strictConfirmKeys }
-        .filter { it.key != "app_language" || localBridge != null }
-        .filter { it.key != "container_compat_mode" || localBridge != null }
-        .map { it.key }
-        .toSet()
+    private suspend fun loadProfile(args: JsonObject): ToolResult = profileManager().loadProfile(args)
 
-    private suspend fun saveProfile(args: JsonObject): ToolResult {
-        if (localBridge == null) return ToolResult.error("当前运行环境未接入配置方案存储")
-        val name = args.stringArg("name").trim()
-        if (name.isEmpty()) return ToolResult.error("save_profile 需要提供 name")
-        val safeKeys = profileSafeKeys()
-        val requested = SettingsPatch.parseRequestedKeys("", args.stringArg("keys"))
-        val selected = if (requested.isEmpty()) safeKeys else requested.filter { it in safeKeys }.toSet()
-        if (selected.isEmpty()) {
-            return ToolResult.error("没有可保存的非敏感配置键（权限/凭证/网络路由键不会写入配置方案）")
-        }
-        val current = currentValues()
-        val snapshot = selected.associateWith { current[it].orEmpty() }
-        synchronized(PROFILE_LOCK) {
-            val updated = readProfiles().filterNot { it.name.equals(name, ignoreCase = true) } +
-                SettingsProfile(name = name, values = snapshot)
-            writeProfiles(updated)
-        }
-        return ToolResult.ok("已保存配置方案「$name」（共 ${snapshot.size} 项非敏感设置）")
-    }
-
-    private fun listProfiles(): ToolResult {
-        if (localBridge == null) return ToolResult.error("当前运行环境未接入配置方案存储")
-        val profiles = synchronized(PROFILE_LOCK) { readProfiles() }
-        if (profiles.isEmpty()) return ToolResult.ok("（当前没有已保存的配置方案）")
-        return ToolResult.ok(profiles.joinToString("\n") { "- ${it.name}（${it.values.size} 项）" })
-    }
-
-    private suspend fun loadProfile(args: JsonObject): ToolResult {
-        if (localBridge == null) return ToolResult.error("当前运行环境未接入配置方案存储")
-        val name = args.stringArg("name").trim()
-        if (name.isEmpty()) return ToolResult.error("load_profile 需要提供 name")
-        val profile = synchronized(PROFILE_LOCK) { readProfiles() }.firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?: return ToolResult.error("未找到配置方案「$name」")
-        val safeKeys = profileSafeKeys()
-        val before = currentValues()
-        val applied = mutableListOf<Pair<String, String>>()
-        for ((k, v) in profile.values) {
-            if (k !in safeKeys) continue
-            val spec = SettingsKeys.writableSpec(k) ?: continue
-            val parsed = SettingsKeys.parse(spec, v)
-            if (parsed is SettingsKeys.Result.Ok) {
-                try {
-                    applyValue(k, parsed.normalized)
-                    applied += k to before[k].orEmpty()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // 单项跳过，其余继续应用
-                }
-            }
-        }
-        if (applied.isEmpty()) return ToolResult.error("配置方案「$name」中没有可应用的设置项")
-        pushUndo(UndoEntry.Settings(applied, "载入配置方案「$name」（${applied.size} 项）"))
-        return ToolResult.ok("已载入配置方案「$name」（已应用 ${applied.size} 项，可用 undo 撤回）")
-    }
-
-    private fun deleteProfile(args: JsonObject): ToolResult {
-        if (localBridge == null) return ToolResult.error("当前运行环境未接入配置方案存储")
-        val name = args.stringArg("name").trim()
-        if (name.isEmpty()) return ToolResult.error("delete_profile 需要提供 name")
-        val removed = synchronized(PROFILE_LOCK) {
-            val existing = readProfiles()
-            val next = existing.filterNot { it.name.equals(name, ignoreCase = true) }
-            if (next.size == existing.size) {
-                false
-            } else {
-                writeProfiles(next)
-                true
-            }
-        }
-        if (!removed) return ToolResult.error("未找到配置方案「$name」")
-        return ToolResult.ok("已删除配置方案「$name」")
-    }
+    private fun deleteProfile(args: JsonObject): ToolResult = profileManager().deleteProfile(args)
 
     private suspend fun diagnoseSettings(): ToolResult =
         runSettingsDiagnostics(settingsStore, readUrlAdaptersProvider, extensionHealthProvider)
@@ -1202,22 +794,8 @@ class SettingsTool(
         fields["model"]?.let { if (it.isNotBlank()) settingsStore.setModel(it) }
     }
 
-    private fun readProviderConfigField(cfg: ProviderConfig, field: String): String = when (field) {
-        "display_name" -> cfg.displayName
-        "model" -> cfg.model
-        "enabled" -> cfg.enabled.toString()
-        "base_url" -> cfg.baseUrl
-        "api_path" -> cfg.apiPath
-        "extra_headers" -> cfg.extraHeaders
-        "replay_reasoning" -> cfg.replayReasoning.toString()
-        "image_base_url" -> cfg.imageBaseUrl
-        "image_api_path" -> cfg.imageApiPath
-        "video_base_url" -> cfg.videoBaseUrl
-        "video_api_path" -> cfg.videoApiPath
-        "video_result_path" -> cfg.videoResultPath
-        "models", "add_models", "remove_models" -> cfg.models.joinToString(", ")
-        else -> ""
-    }
+    private fun readProviderConfigField(cfg: ProviderConfig, field: String): String =
+        valueReader().readProviderConfigField(cfg, field)
 
     // ---------------------------------------------------------------- undo
 
@@ -1338,8 +916,8 @@ class SettingsTool(
 
     companion object {
         private const val MAX_UNDO_DEPTH = 10
-        private val PROFILE_LOCK = Any()
         private val ENCODE_JSON = Json { encodeDefaults = true }
+        private val STATE_JSON = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         private val PROVIDER_ID_REGEX = Regex("^[a-zA-Z0-9._-]{2,48}$")
 
 private val SETTINGS_MUTATING_ACTIONS = setOf(

@@ -3,6 +3,7 @@ package com.mobileagent.ui.settings.screens
 import com.mobileagent.ui.panels.AppAlertDialog
 import com.mobileagent.ui.panels.AppDialogConfirmButton
 import com.mobileagent.ui.panels.AppDialogDismissButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -230,6 +233,7 @@ fun TokenStatsScreen(
                     GroupRow(
                         group = group,
                         showRate = true,
+                        selected = filterProvider == group.key,
                         onDelete = { pendingGroupDelete = GroupDeleteTarget(GroupDimension.PROVIDER, group) },
                         onClick = { filterProvider = if (filterProvider == group.key) null else group.key }
                     )
@@ -242,6 +246,7 @@ fun TokenStatsScreen(
                     GroupRow(
                         group = group,
                         showRate = true,
+                        selected = filterModel == group.key,
                         onDelete = { pendingGroupDelete = GroupDeleteTarget(GroupDimension.MODEL, group) },
                         onClick = { filterModel = if (filterModel == group.key) null else group.key }
                     )
@@ -285,13 +290,57 @@ fun TokenStatsScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { onlyFailed = !onlyFailed }) {
-                    Text(stringResource(if (onlyFailed) R.string.stats_only_failed_active else R.string.stats_only_failed))
-                }
-                if (filterProvider != null || filterModel != null) {
-                    TextButton(onClick = { filterProvider = null; filterModel = null }) {
-                        val label = listOfNotNull(filterProvider, filterModel).joinToString(" / ")
-                        Text(stringResource(R.string.stats_clear_filter, label))
+                FilterChip(
+                    selected = onlyFailed,
+                    onClick = { onlyFailed = !onlyFailed },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (onlyFailed) R.string.stats_only_failed_active else R.string.stats_only_failed
+                            )
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                )
+            }
+            if (hasFilter) {
+                val activeCriteria = buildList {
+                    filterProvider?.let { add(it) }
+                    filterModel?.let { add(it) }
+                    if (onlyFailed) add(stringResource(R.string.stats_only_failed))
+                }.joinToString(" · ")
+                Surface(
+                    shape = RoundedCornerShape(Radius.md),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = Spacing.md, end = Spacing.xs, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.stats_active_filter_banner, activeCriteria, filteredRows.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                filterProvider = null
+                                filterModel = null
+                                onlyFailed = false
+                            }
+                        ) {
+                            Text(stringResource(R.string.stats_active_filter_clear_all))
+                        }
                     }
                 }
             }

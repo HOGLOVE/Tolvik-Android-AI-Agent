@@ -56,9 +56,16 @@ internal class WrapUpStage(
      *
      * 对外只读：[AgentRunner] 的 checkpoint 到期判定要读它（强停前先存一次进度）。
      */
-    val forceStopArmed: Boolean get() = armedForceStop
+    val forceStopArmed: Boolean get() = armedByBudget || armedLoopKey != null
 
-    private var armedForceStop = false
+    /** 轮次/工具预算到顶触发的强停锁：下一轮调用任意工具都硬停。 */
+    private var armedByBudget = false
+
+    /** 防空转循环触发的强停锁（记录循环参数指纹）：宽限轮若已换工具/换参数则解除。 */
+    private var armedLoopKey: String? = null
+
+    /** 已使用过一次宽限轮的循环指纹集合：防止模型 A→B→A→B 振荡无限绕过 HardStop。 */
+    private val graceUsedLoopKeys = mutableSetOf<String>()
 
     /** 防空转提醒是否已下发；同一 run 只提醒一次，避免反复打断模型。 */
     private var nudgedOnce = false
@@ -130,8 +137,8 @@ internal class WrapUpStage(
         // 下一轮若无工具调用则正常出结论；若仍要调工具才写「已保存进度」并退出。
         // 工具调用预算同样给一次收尾机会（子代理无任务状态层也适用）；
         // 输出预算已经注入过收尾指令，不再重复。
-        if (!armedForceStop && !outputBudgetStop && (hasTaskState || toolCallBudgetReached)) {
-            armedForceStop = true
+        if (!forceStopArmed && !outputBudgetStop && (hasTaskState || toolCallBudgetReached)) {
+            armedByBudget = true
             return BudgetStop.AwaitConclusion(userNotice(WrapUpTexts.ASK_FOR_CONCLUSION))
         }
         return BudgetStop.Exhausted(
@@ -153,16 +160,39 @@ internal class WrapUpStage(
      * @param stall 连续无进展轮数。
      * @param signal 本轮 [LoopDetector] 结论；null = 无信号（检测器历史为空时如此）。
      */
-    fun loopGuard(pendingToolCalls: Int, stall: Int, signal: LoopDetector.Signal?): LoopGuard {
+    fun loopGuard(
+        pendingToolCalls: Int,
+        stall: Int,
+        signal: LoopDetector.Signal?,
+        roundCallKeys: Set<String> = emptySet(),
+        triggerKey: String? = null
+    ): LoopGuard {
         val stalled = stall >= stallNudgeRounds
-        if (signal == LoopDetector.Signal.FORCE_STOP || (armedForceStop && pendingToolCalls > 0)) {
-            if (!armedForceStop) {
-                // 宽限轮：注入强停指令，给模型一次自己收束的机会
-                armedForceStop = true
-                return LoopGuard.GraceRound(userNotice(WrapUpTexts.FORCE_STOP))
-            }
-            // 宽限轮已过，模型仍在调工具：强制收束（RC5）。
+        if (armedByBudget && pendingToolCalls > 0) {
             return LoopGuard.HardStop
+        }
+        val currentArmedLoop = armedLoopKey
+        if (currentArmedLoop != null && pendingToolCalls > 0) {
+            val brokeLoop = roundCallKeys.isNotEmpty() &&
+                currentArmedLoop != ARMED_ANY_LOOP_KEY &&
+                currentArmedLoop !in roundCallKeys
+            if (brokeLoop) {
+                // 模型在宽限轮里已换工具或改参数跳出原循环：解除强停锁放行。
+                armedLoopKey = null
+            } else {
+                // 宽限轮已过，模型仍在重复原循环（或调用方未提供本轮调用指纹）：强制收束（RC5）。
+                return LoopGuard.HardStop
+            }
+        }
+        if (signal == LoopDetector.Signal.FORCE_STOP) {
+            val key = triggerKey?.takeIf { it.isNotBlank() } ?: ARMED_ANY_LOOP_KEY
+            // 同一循环指纹在单次 run 内最多只给一次宽限轮；若跳出后又回到同一死循环，直接硬停。
+            if (!graceUsedLoopKeys.add(key)) {
+                return LoopGuard.HardStop
+            }
+            // 宽限轮：注入强停指令，给模型一次自己收束或切换策略的机会
+            armedLoopKey = key
+            return LoopGuard.GraceRound(userNotice(WrapUpTexts.FORCE_STOP))
         }
         if (!nudgedOnce && (signal == LoopDetector.Signal.NUDGE || stalled)) {
             nudgedOnce = true
@@ -204,5 +234,9 @@ internal class WrapUpStage(
 
         /** 宽限轮已过仍在调工具：调用方落 checkpoint、插提示并退出循环。 */
         data object HardStop : LoopGuard
+    }
+
+    private companion object {
+        const val ARMED_ANY_LOOP_KEY = "*"
     }
 }

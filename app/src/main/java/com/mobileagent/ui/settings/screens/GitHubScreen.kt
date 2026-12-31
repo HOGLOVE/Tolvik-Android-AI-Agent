@@ -18,7 +18,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -124,19 +136,52 @@ fun GitHubScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             message?.let { text ->
-                Row(
+                val isError = isGitHubErrorMessage(text)
+                val container = if (isError) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                }
+                val contentColor = if (isError) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                }
+                Surface(
+                    shape = RoundedCornerShape(Radius.md),
+                    color = container,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.page, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = Spacing.page, vertical = Spacing.sm)
                 ) {
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = onDismissMessage) { Text(stringResource(R.string.common_close)) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = Spacing.md, top = Spacing.sm, bottom = Spacing.sm, end = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Icon(
+                            imageVector = if (isError) Icons.Default.ErrorOutline else Icons.Default.CheckCircleOutline,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismissMessage, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.common_close),
+                                tint = contentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -284,6 +329,8 @@ private fun GitHubTokenGroup(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var showOpenFailed by remember { mutableStateOf(false) }
+    var showToken by remember { mutableStateOf(false) }
+    val unusualPrefix = tokenDraft.isNotBlank() && !hasKnownGitHubTokenPrefix(tokenDraft)
     V2Group(title = stringResource(R.string.gh_token_section)) {
         val tokenBusy = busy && devicePrompt == null
         OutlinedTextField(
@@ -291,7 +338,37 @@ private fun GitHubTokenGroup(
             onValueChange = { onTokenChange(normalizeToken(it)) },
             label = { Text(stringResource(R.string.gh_token_label)) },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showToken = !showToken }) {
+                        Icon(
+                            imageVector = if (showToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = stringResource(
+                                if (showToken) R.string.gh_token_hide else R.string.gh_token_show
+                            ),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (tokenDraft.isNotEmpty()) {
+                        IconButton(onClick = { onTokenChange("") }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.gh_token_clear),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            supportingText = if (unusualPrefix) {
+                {
+                    Text(
+                        text = stringResource(R.string.gh_token_prefix_warn),
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            } else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.page)
@@ -437,13 +514,49 @@ private fun DeviceFlowBody(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = Spacing.page, vertical = 4.dp)
         )
-        Text(
-            text = prompt.userCode,
-            style = MaterialTheme.typography.headlineMedium,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 4.sp,
-            modifier = Modifier.padding(horizontal = Spacing.page, vertical = 4.dp)
-        )
+        val clipboard = LocalClipboardManager.current
+        var copied by remember(prompt.userCode) { mutableStateOf(false) }
+        Surface(
+            shape = RoundedCornerShape(Radius.md),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.page, vertical = 6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = prompt.userCode,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 3.sp,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                FilledTonalButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(prompt.userCode))
+                        copied = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(if (copied) R.string.gh_code_copied else R.string.gh_copy_code),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.padding(horizontal = Spacing.page, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -468,3 +581,23 @@ private fun DeviceFlowBody(
  * 这里只做最小清洗：去掉所有空白字符，剩下的交给控制器校验前缀。
  */
 private fun normalizeToken(raw: String): String = raw.filterNot { it.isWhitespace() }
+
+private fun hasKnownGitHubTokenPrefix(token: String): Boolean =
+    token.startsWith("ghp_") ||
+        token.startsWith("github_pat_") ||
+        token.startsWith("gho_") ||
+        token.startsWith("ghu_") ||
+        token.startsWith("ghs_")
+
+private fun isGitHubErrorMessage(text: String): Boolean {
+    val lower = text.lowercase()
+    return lower.contains("失败") ||
+        lower.contains("错误") ||
+        lower.contains("拒绝") ||
+        lower.contains("过期") ||
+        lower.contains("failed") ||
+        lower.contains("error") ||
+        lower.contains("denied") ||
+        lower.contains("expired") ||
+        lower.contains("401")
+}

@@ -250,7 +250,7 @@ class UpdateManager(
                 return@launch
             }
 
-            if (manifest.apkSize > 0L && dir.usableSpace < manifest.apkSize * 2) {
+            if (!hasEnoughUpdateSpace(dir.usableSpace, manifest.apkSize)) {
                 _state.value = UpdateUiState.Error("存储空间不足，无法下载更新包", manual = true)
                 return@launch
             }
@@ -288,7 +288,7 @@ class UpdateManager(
                 } catch (e: Throwable) {
                     // OkHttp 被 cancel() 中断时会抛 IOException("Canceled")，必须先检查协程是否已取消
                     currentCoroutineContext().ensureActive()
-                    AppLog.warn(TAG, "下载或校验源失败（$url）：${e.message}")
+                    AppLog.warn(TAG, "下载或校验源失败（${com.mobileagent.util.redact(url)}）：${e.message}")
                     lastError = e
                     if (index < candidates.lastIndex && currentCoroutineContext().isActive) {
                         _state.value = UpdateUiState.Downloading(manifest, 0L, manifest.apkSize)
@@ -598,6 +598,10 @@ class UpdateManager(
         const val RELEASES_API_URL = "https://api.github.com/repos/$REPO/releases/latest"
         const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val MAX_MANIFEST_BYTES = 256 * 1024
+
+        /** 磁盘空间预留校验（防 `apkSize * 2` 长整型溢出绕过）。 */
+        internal fun hasEnoughUpdateSpace(usableBytes: Long, apkSizeBytes: Long): Boolean =
+            apkSizeBytes <= 0L || (usableBytes >= 0L && usableBytes / 2L >= apkSizeBytes)
 
         /** 强制 HTTPS-only 客户端（网络拦截器逐跳拒绝任何明文 HTTP 重定向）。 */
         fun defaultHttpsOnlyClient(): OkHttpClient = OkHttpClient.Builder()

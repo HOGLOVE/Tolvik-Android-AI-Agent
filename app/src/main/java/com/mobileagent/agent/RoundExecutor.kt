@@ -14,6 +14,7 @@ import com.mobileagent.model.replayReasoningFor
 import com.mobileagent.model.runOverride
 import com.mobileagent.net.ChatRequest
 import com.mobileagent.net.ApiHttpException
+import com.mobileagent.net.HttpClients
 import com.mobileagent.net.ApiKeyPoolClient
 import com.mobileagent.net.NonStreamResponse
 import com.mobileagent.net.OpenAiClient
@@ -115,7 +116,9 @@ internal class RoundExecutor(
     private val clientFactory: (baseUrl: String, apiKey: String, apiPath: String, headers: Map<String, String>) -> OpenAiClient,
     private val settingsClientFactory: ((AppSettings) -> OpenAiClient)?,
     /** 提示词装配（PromptBuilder）：buildMessages 与缓存前缀哈希观测。 */
-    private val promptBuilder: PromptBuilder = PromptBuilder()
+    private val promptBuilder: PromptBuilder = PromptBuilder(),
+    /** 瞬时断网（如 Broken pipe）重试前的连接池清理钩子；默认清空全局共享空闲连接池。 */
+    private val onTransientNetworkDrop: () -> Unit = { HttpClients.evictIdleConnections() }
 ) {
 
     /**
@@ -630,10 +633,16 @@ internal class RoundExecutor(
                 // A2：流式响应一旦已经收到任意增量（正文或 reasoning），任何中途异常都不再重发，
                 // 直接落错，避免重试导致 UI 重复输出。
                 if (hadPartialDelta) throw e
-                val effectiveMaxRetries = if (isTransientNetworkDrop(e)) {
+                val transientDrop = isTransientNetworkDrop(e)
+                val effectiveMaxRetries = if (transientDrop) {
                     MAX_NETWORK_DROP_RETRIES
                 } else {
                     MAX_REQUEST_RETRIES
+                }
+                val effectiveMaxTotalRequests = if (transientDrop) {
+                    MAX_NETWORK_DROP_TOTAL_REQUESTS
+                } else {
+                    MAX_TOTAL_REQUESTS
                 }
                 when (val decision = nextAttempt(
                     attempt = progress.attempt,
@@ -641,10 +650,13 @@ internal class RoundExecutor(
                     modelCount = models.size,
                     totalRequests = totalRequests,
                     maxRetries = effectiveMaxRetries,
-                    maxTotalRequests = MAX_TOTAL_REQUESTS
+                    maxTotalRequests = effectiveMaxTotalRequests
                 )) {
                     is RetryDecision.Retry -> {
                         progress.attempt = decision.attempt
+                        if (transientDrop) {
+                            onTransientNetworkDrop()
+                        }
                         if (traceRequestId.isNotBlank()) {
                             RequestTracer.recordFailed(traceRequestId, classifyRequestError(e), sanitizeTraceText(e.message))
                         }
@@ -655,6 +667,9 @@ internal class RoundExecutor(
                     is RetryDecision.SwitchModel -> {
                         progress.modelIndex = decision.modelIndex
                         progress.attempt = decision.attempt
+                        if (transientDrop) {
+                            onTransientNetworkDrop()
+                        }
                         if (traceRequestId.isNotBlank()) {
                             RequestTracer.recordFailed(traceRequestId, classifyRequestError(e), sanitizeTraceText(e.message))
                         }
@@ -835,6 +850,7 @@ internal class RoundExecutor(
         const val MAX_REQUEST_RETRIES = 2
         const val MAX_NETWORK_DROP_RETRIES = 3
         const val MAX_TOTAL_REQUESTS = 4
+        const val MAX_NETWORK_DROP_TOTAL_REQUESTS = 6
     }
 
     /**

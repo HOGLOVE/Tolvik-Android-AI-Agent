@@ -3,7 +3,9 @@ package com.mobileagent.ui.settings.screens
 import com.mobileagent.ui.panels.AppAlertDialog
 import com.mobileagent.ui.panels.AppDialogConfirmButton
 import com.mobileagent.ui.panels.AppDialogDismissButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -31,7 +35,9 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -50,6 +56,8 @@ import com.mobileagent.ui.settings.components.LOG_MODULES
 import com.mobileagent.ui.settings.components.LogEntryCard
 import com.mobileagent.ui.settings.components.logModuleLabel
 import com.mobileagent.ui.settings.V2EmptyState
+import androidx.compose.ui.unit.dp
+import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 import com.mobileagent.util.LogEntry
 import kotlinx.coroutines.launch
@@ -113,6 +121,20 @@ fun LogScreen(
     val scope = rememberCoroutineScope()
     val copiedText = stringResource(R.string.logs_copied)
 
+    val errorCount = remember(entries) { entries.count { it.level == "ERROR" } }
+    val warnCount = remember(entries) { entries.count { it.level == "WARN" } }
+    val levelEntries = remember(entries, levelFilter) {
+        filterLogEntries(
+            entries = entries,
+            errorsOnly = levelFilter == LogLevelFilter.ERROR,
+            module = null,
+            warnOnly = levelFilter == LogLevelFilter.WARN,
+            query = ""
+        )
+    }
+    val moduleCounts = remember(levelEntries) {
+        LOG_MODULES.associateWith { mod -> levelEntries.count { it.module == mod } }
+    }
     val visible = remember(entries, levelFilter, moduleFilter, searchQuery) {
         filterLogEntries(
             entries = entries,
@@ -122,6 +144,7 @@ fun LogScreen(
             query = searchQuery
         )
     }
+    val hasExtraFilter = moduleFilter != null || searchQuery.isNotBlank()
     val hasLogs = entries.isNotEmpty() || content.isNotBlank()
 
     Scaffold(
@@ -175,14 +198,20 @@ fun LogScreen(
                                     count = LogLevelFilter.entries.size
                                 ),
                                 label = {
+                                    val count = when (filter) {
+                                        LogLevelFilter.ERROR -> errorCount
+                                        LogLevelFilter.WARN -> warnCount
+                                        LogLevelFilter.ALL -> entries.size
+                                    }
+                                    val baseLabel = stringResource(
+                                        when (filter) {
+                                            LogLevelFilter.ERROR -> R.string.logs_level_error
+                                            LogLevelFilter.WARN -> R.string.logs_level_warn
+                                            LogLevelFilter.ALL -> R.string.logs_level_all
+                                        }
+                                    )
                                     Text(
-                                        text = stringResource(
-                                            when (filter) {
-                                                LogLevelFilter.ERROR -> R.string.logs_level_error
-                                                LogLevelFilter.WARN -> R.string.logs_level_warn
-                                                LogLevelFilter.ALL -> R.string.logs_level_all
-                                            }
-                                        ),
+                                        text = "$baseLabel ($count)",
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -196,6 +225,17 @@ fun LogScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     label = { Text(stringResource(R.string.logs_search)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.logs_search_clear)
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -210,15 +250,49 @@ fun LogScreen(
                         FilterChip(
                             selected = moduleFilter == null,
                             onClick = { moduleFilter = null },
-                            label = { Text(stringResource(R.string.logs_module_all)) }
+                            label = { Text("${stringResource(R.string.logs_module_all)} (${levelEntries.size})") }
                         )
                     }
                     items(LOG_MODULES, key = { it }) { module ->
+                        val count = moduleCounts[module] ?: 0
+                        val modLabel = logModuleLabel(module)
                         FilterChip(
                             selected = moduleFilter == module,
-                            onClick = { moduleFilter = module },
-                            label = { Text(logModuleLabel(module)) }
+                            onClick = { moduleFilter = if (moduleFilter == module) null else module },
+                            label = { Text(if (count > 0) "$modLabel ($count)" else modLabel) }
                         )
+                    }
+                }
+                if (hasExtraFilter) {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.md),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.page, vertical = Spacing.xs)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = Spacing.md, end = Spacing.xs, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.logs_filter_summary, visible.size, levelEntries.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    moduleFilter = null
+                                    searchQuery = ""
+                                }
+                            ) {
+                                Text(stringResource(R.string.logs_filter_reset))
+                            }
+                        }
                     }
                 }
                 if (visible.isEmpty()) {

@@ -1,26 +1,26 @@
-# 安全策略
+# Security Policy
 
-> 语言 / Language：[中文](SECURITY.md) | [English](SECURITY.en.md)
+> Language / 语言：[English](SECURITY.md) | [简体中文](SECURITY.zh-CN.md)
 
-## 报告漏洞
+## Reporting a Vulnerability
 
-请**不要**为安全漏洞创建公开 GitHub Issue。
+Please **do not** open a public GitHub issue for security vulnerabilities.
 
-请通过 **GitHub Security Advisories**（仓库 → Security → Advisories → "Report a vulnerability"）私密报告安全问题，并提供：
+Instead, report security issues privately via **GitHub Security Advisories** (Repository → Security → Advisories → "Report a vulnerability") with:
 
-1. 漏洞的清晰描述，以及受影响的组件 / 文件。
-2. 复现步骤或最小概念验证。
-3. 潜在影响及建议的缓解方案。
+1. A clear description of the vulnerability and affected component/file.
+2. Steps to reproduce or a minimal proof of concept.
+3. Potential impact and any suggested mitigation.
 
-## 范围与威胁模型
+## Scope & Threat Model
 
-Tolvik 在 Android 上执行用户配置的 LLM 工具、JavaScript 插件、MCP 服务器、本地 WebView 浏览器以及内置 PRoot Linux 环境。安全敏感区域包括：
+Tolvik executes user-configured LLM tools, JavaScript plugins, MCP servers, a local WebView browser, and an embedded PRoot Linux environment on Android. Security-sensitive areas include:
 
-- API Key / 凭据的存储，以及在日志与备份中的脱敏
-- 工作区（`InternalWorkspace`、`SafWorkspace`）与归档解压（`TarExtractor`、备份 / 插件 ZIP）中的路径穿越与符号链接边界检查
-- SSRF 与回环代理隔离（`BrowserProxyController`、`LoopbackBrowserProxy`、`AndroidHostBridge`）
-- 不可信输入组合风险（见 [`docs/security/UNTRUSTED-COMBINATION-RISK.md`](docs/security/UNTRUSTED-COMBINATION-RISK.md)）
+- API key / credential storage and redaction in logs and backups
+- Path traversal / symlink boundary enforcement in Workspace (`InternalWorkspace`, `SafWorkspace`) and archive extraction (`TarExtractor`, backup/plugin ZIPs)
+- SSRF / loopback proxy isolation (`BrowserProxyController`, `LoopbackBrowserProxy`, `AndroidHostBridge`)
+- Untrusted input combination risks (see [`docs/security/UNTRUSTED-COMBINATION-RISK.md`](docs/security/UNTRUSTED-COMBINATION-RISK.md))
 
-## 发版签名校验
+## Release Signing Verification
 
-正式 Release APK 仅通过 GitHub Actions（`.github/workflows/release.yml`）构建并签名。签名密钥永不提交到仓库。
+Official Release APKs are built and signed exclusively via GitHub Actions (`.github/workflows/release.yml`). Signing keys are never committed to the repository.

@@ -6,6 +6,7 @@ import com.mobileagent.util.AppLog
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -692,10 +693,11 @@ object JsRuntime {
         }
 
         is JsonArray -> cx.newArray(scope, element.map { jsonToScriptable(cx, scope, it) }.toTypedArray())
+        is JsonNull -> null
         is JsonPrimitive -> when {
             element.isString -> element.content
             element.booleanOrNull != null -> element.booleanOrNull
-            else -> element.content.toDoubleOrNull() ?: element.content
+            else -> element.content.toDoubleOrNull()?.takeIf { it.isFinite() } ?: element.content
         }
 
         else -> null

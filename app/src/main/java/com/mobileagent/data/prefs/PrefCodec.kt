@@ -17,8 +17,8 @@ internal fun encodePrefValue(value: Any?): String? = when (value) {
     is Boolean -> "b:$value"
     is Int -> "i:$value"
     is Long -> "l:$value"
-    is Float -> "f:$value"
-    is Double -> "d:$value"
+    is Float -> if (value.isFinite()) "f:$value" else null
+    is Double -> if (value.isFinite()) "d:$value" else null
     is String -> "s:$value"
     is Set<*> -> "S:" + value.joinToString(SET_SEPARATOR)
     else -> null
@@ -39,8 +39,8 @@ internal fun applyPrefValue(prefs: MutablePreferences, name: String, encoded: St
         "b:" -> body.toBooleanStrictOrNull()?.let { prefs[booleanPreferencesKey(name)] = it }
         "i:" -> body.toIntOrNull()?.let { prefs[intPreferencesKey(name)] = it }
         "l:" -> body.toLongOrNull()?.let { prefs[longPreferencesKey(name)] = it }
-        "f:" -> body.toFloatOrNull()?.let { prefs[floatPreferencesKey(name)] = it }
-        "d:" -> body.toDoubleOrNull()?.let { prefs[doublePreferencesKey(name)] = it }
+        "f:" -> body.toFloatOrNull()?.takeIf { it.isFinite() }?.let { prefs[floatPreferencesKey(name)] = it }
+        "d:" -> body.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { prefs[doublePreferencesKey(name)] = it }
         "s:" -> prefs[stringPreferencesKey(name)] = body
         "S:" -> prefs[stringSetPreferencesKey(name)] = splitPrefSet(body)
     }

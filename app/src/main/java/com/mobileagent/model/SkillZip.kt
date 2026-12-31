@@ -19,6 +19,7 @@ const val MAX_SKILL_ZIP_ENTRIES = 200
 /** zip 条目名的安全校验：拒绝绝对路径与 `..` 段，防止解到包外。 */
 internal fun isSafeZipEntryName(name: String): Boolean {
     if (name.isEmpty()) return false
+    if (name.any { it < ' ' || it == '\u007F' }) return false
     if (name.startsWith("/") || name.startsWith("\\")) return false
     if (name.length >= 2 && name[1] == ':') return false // Windows 盘符
     val parts = name.split('/', '\\')
@@ -52,7 +53,11 @@ fun readSkillZip(bytes: ByteArray): Map<String, ByteArray>? {
                 // 若先 trimStart('.','/') 再校验，`../../evil.sh` 会被削成 `evil.sh` 而"洗白"通过，
                 // `/etc/passwd` 同理——这正是 zip slip 的经典入口。
                 val raw = entry.name
-                if (!entry.isDirectory) {
+                if (entry.isDirectory) {
+                    val skipped = skipEntryBounded(zip, MAX_SKILL_ZIP_BYTES - total) ?: return null
+                    total += skipped
+                    if (total > MAX_SKILL_ZIP_BYTES) return null
+                } else {
                     val name = raw.replace('\\', '/')
                     if (name.isNotEmpty()) {
                         if (!isSafeZipEntryName(name)) return null
@@ -88,6 +93,20 @@ private fun readEntryBounded(zip: ZipInputStream, limit: Long): ByteArray? {
         if (buffer.size() > limit) return null
     }
     return buffer.toByteArray()
+}
+
+/** 跳过目录条目并按上限计费，防止目录条目藏匿超大压缩炸弹绕过总字节限制。 */
+private fun skipEntryBounded(zip: ZipInputStream, limit: Long): Long? {
+    if (limit < 0) return null
+    val chunk = ByteArray(8 * 1024)
+    var skipped = 0L
+    while (true) {
+        val read = zip.read(chunk)
+        if (read <= 0) break
+        skipped += read
+        if (skipped > limit) return null
+    }
+    return skipped
 }
 
 /**

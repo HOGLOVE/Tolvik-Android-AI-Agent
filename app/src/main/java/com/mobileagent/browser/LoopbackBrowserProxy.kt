@@ -464,7 +464,7 @@ internal class LoopbackBrowserProxy(
             if (chunkCount > MAX_CHUNK_COUNT) throw ProxyFailure(413, "too many request chunks")
             val line = readCrlfLine(input, 1024) ?: throw ProxyFailure(400, "truncated chunk")
             val sizeToken = line.substringBefore(';').trim()
-            if (!sizeToken.matches(Regex("[0-9A-Fa-f]{1,16}"))) throw ProxyFailure(400, "invalid chunk size")
+            if (!CHUNK_SIZE_REGEX.matches(sizeToken)) throw ProxyFailure(400, "invalid chunk size")
             val size = sizeToken.toLongOrNull(16)?.takeIf { it >= 0 } ?: throw ProxyFailure(400, "invalid chunk size")
             if (size > maxBodyBytes - total) throw ProxyFailure(413, "chunked request body too large")
             output.write("$line\r\n".toByteArray(StandardCharsets.ISO_8859_1))
@@ -480,7 +480,7 @@ internal class LoopbackBrowserProxy(
                     val colon = trailer.indexOf(':')
                     if (trailer[0] == ' ' || trailer[0] == '\t' || colon <= 0) throw ProxyFailure(400, "invalid trailer")
                     val trailerName = trailer.substring(0, colon)
-                    if (!trailerName.matches(Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]+")) ||
+                    if (!HEADER_NAME_REGEX.matches(trailerName) ||
                         trailerName.lowercase() in FORBIDDEN_TRAILERS) throw ProxyFailure(400, "forbidden trailer field")
                     output.write("$trailer\r\n".toByteArray(StandardCharsets.ISO_8859_1))
                 }
@@ -599,5 +599,6 @@ internal class LoopbackBrowserProxy(
         const val MAX_CHUNK_COUNT = 65_536
         val METHOD_REGEX = Regex("[A-Z!#$%&'*+.^_`|~0-9-]{1,16}")
         val HEADER_NAME_REGEX = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]+")
+        val CHUNK_SIZE_REGEX = Regex("[0-9A-Fa-f]{1,16}")
     }
 }

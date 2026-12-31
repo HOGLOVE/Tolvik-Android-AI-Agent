@@ -38,7 +38,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import com.mobileagent.model.ProviderPreset
+import com.mobileagent.ui.theme.Radius
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +114,8 @@ private sealed class ModelRow {
     data class Task(val row: TaskModelRow) : ModelRow()
 }
 
+private enum class DefaultModelFilter { ALL, CORE_AND_SIDECARS, SPECIALIZED }
+
 /** 默认模型页（从 SettingsScreen.kt 拆出） */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,6 +177,36 @@ fun DefaultModelScreen(
         ModelRow.Role(RoleModelRow("fallback", Icons.Default.SwapHoriz, R.string.role_fallback, R.string.role_fallback_desc))
     )
     val taskRows = rows.mapNotNull { (it as? ModelRow.Task)?.row }
+    var filter by rememberSaveable { mutableStateOf(DefaultModelFilter.ALL) }
+    val specializedKeys = remember { setOf("translate", "ocr", "image", "video", "fallback") }
+    val providerNameById = remember(state.providerConfigs) {
+        buildMap {
+            ProviderPreset.ALL.forEach { put(it.id, it.displayName) }
+            state.providerConfigs.forEach { cfg ->
+                if (cfg.displayName.isNotBlank()) put(cfg.providerId, cfg.displayName)
+            }
+        }
+    }
+    fun providerNameForRef(raw: String): String? {
+        if (raw.isBlank()) return null
+        val pid = parseModelRef(raw, providerIds)?.providerId ?: return null
+        return providerNameById[pid] ?: pid
+    }
+    val visibleRows = when (filter) {
+        DefaultModelFilter.ALL -> rows
+        DefaultModelFilter.CORE_AND_SIDECARS -> rows.filter {
+            it is ModelRow.Task || (it is ModelRow.Role && it.row.key !in specializedKeys)
+        }
+        DefaultModelFilter.SPECIALIZED -> rows.filter {
+            it is ModelRow.Role && it.row.key in specializedKeys
+        }
+    }
+    val assignedRolesCount = current.entries.count { (k, v) -> k != "chat" && v.isNotBlank() }
+    val enabledSidecarsCount = taskRows.count { tr ->
+        if (tr.task == ModelTask.MEMORY) state.autoMemory else (state.sidecarEnabled[tr.task] ?: true)
+    }
+    val chatDisplayModel = state.model.ifBlank { stringResource(R.string.default_model_unset_role) }
+    val chatProviderLabel = providerNameById[state.providerId] ?: state.providerId
 
     Scaffold(
         topBar = {
@@ -185,10 +226,114 @@ fun DefaultModelScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
-                // 单张卡承载全部模型槽位，行间用分隔线区隔；右侧只显示模型 ID，
-                // 供应商归属在 ModelPickerSheet 内可见。
+                V2Card(
+                    modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.sm)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.default_model_overview_chat),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = chatDisplayModel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (chatProviderLabel.isNotBlank()) {
+                                    Text(
+                                        text = stringResource(R.string.default_model_provider_tag, chatProviderLabel),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            TextButton(onClick = onOpenProviderConfig) {
+                                Text(stringResource(R.string.default_model_manage_providers))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(Radius.sm),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+                                    Text(
+                                        text = "$assignedRolesCount / 7",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.default_model_overview_roles),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(Radius.sm),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+                                    Text(
+                                        text = "$enabledSidecarsCount / ${taskRows.size}",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.default_model_overview_sidecars),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.page, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    FilterChip(
+                        selected = filter == DefaultModelFilter.ALL,
+                        onClick = { filter = DefaultModelFilter.ALL },
+                        label = { Text(stringResource(R.string.default_model_filter_all)) }
+                    )
+                    FilterChip(
+                        selected = filter == DefaultModelFilter.CORE_AND_SIDECARS,
+                        onClick = { filter = DefaultModelFilter.CORE_AND_SIDECARS },
+                        label = { Text(stringResource(R.string.default_model_filter_core)) }
+                    )
+                    FilterChip(
+                        selected = filter == DefaultModelFilter.SPECIALIZED,
+                        onClick = { filter = DefaultModelFilter.SPECIALIZED },
+                        label = { Text(stringResource(R.string.default_model_filter_specialized)) }
+                    )
+                }
+
                 V2Card {
-                    rows.forEachIndexed { index, item ->
+                    visibleRows.forEachIndexed { index, item ->
                         if (index > 0) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = Spacing.lg + 38.dp + Spacing.md),
@@ -199,10 +344,18 @@ fun DefaultModelScreen(
                             is ModelRow.Role -> {
                                 val role = item.row
                                 val roleTitle = stringResource(role.titleRes)
+                                val rawVal = current[role.key].orEmpty()
+                                val boundProvider = providerNameForRef(rawVal)
+                                val baseDesc = stringResource(role.descRes)
+                                val effectiveSubtitle = if (boundProvider != null) {
+                                    "$baseDesc · ${stringResource(R.string.default_model_provider_tag, boundProvider)}"
+                                } else {
+                                    baseDesc
+                                }
                                 V2Entry(
                                     icon = role.icon,
                                     title = roleTitle,
-                                    subtitle = stringResource(role.descRes),
+                                    subtitle = effectiveSubtitle,
                                     value = current[role.key].orEmpty().let { raw ->
                                         when {
                                             raw.isNotBlank() -> parseModelRef(raw, providerIds)?.model ?: raw
@@ -243,9 +396,13 @@ fun DefaultModelScreen(
                                         .fillMaxWidth()
                                         .alpha(if (sidecarOn) 1f else 0.55f)
                                 ) {
+                                    val taskBoundProvider = providerNameForRef(override)
                                     V2Entry(
                                         icon = row.icon,
                                         title = stringResource(row.titleRes),
+                                        subtitle = taskBoundProvider?.let {
+                                            stringResource(R.string.default_model_provider_tag, it)
+                                        },
                                         value = if (override.isEmpty()) {
                                             stringResource(R.string.task_model_inherit, inheritSource)
                                         } else {

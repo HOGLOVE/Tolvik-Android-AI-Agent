@@ -378,6 +378,7 @@ internal data class GroupDeleteTarget(val dimension: GroupDimension, val group: 
 internal fun GroupRow(
     group: GroupStat,
     showRate: Boolean = false,
+    selected: Boolean = false,
     /** null = 不显示删除键（该维度不支持按分组删除时用）。 */
     onDelete: (() -> Unit)? = null,
     /** 非 null 时整行可点击（用于筛选明细）。 */
@@ -407,16 +408,39 @@ internal fun GroupRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .let { m ->
+                if (selected) m.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)) else m
+            }
             .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m }
             .padding(start = Spacing.xl, end = Spacing.xs, top = Spacing.xs)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = group.key,
-                style = MaterialTheme.typography.bodyLarge,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = group.key,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (selected) {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.sm),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = stringResource(R.string.stats_filter_selected_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = calls,
                 style = MaterialTheme.typography.labelSmall,

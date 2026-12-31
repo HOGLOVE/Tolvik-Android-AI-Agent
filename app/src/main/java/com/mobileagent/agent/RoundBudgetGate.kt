@@ -93,7 +93,7 @@ internal class RoundBudgetGate(
                 AppLog.info(
                     "agent",
                     "预算已用尽，本次不发起请求（$verdict；今日 $usedToday / 本会话 $usedSession / " +
-                        "今日费用 $${"%.4f".format(usedCost)}）"
+                        "今日费用 $${String.format(java.util.Locale.US, "%.4f", usedCost)}）"
                 )
                 return Decision(
                     stopNotice = budgetExceededNotice(verdict, usedToday, usedSession, budgetLimits, usedCost),

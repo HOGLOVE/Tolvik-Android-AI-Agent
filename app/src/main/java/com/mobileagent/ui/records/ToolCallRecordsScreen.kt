@@ -54,6 +54,13 @@ import com.mobileagent.ui.settings.StatusBadge
 import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.settings.V2EmptyState
 import com.mobileagent.ui.theme.Spacing
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import com.mobileagent.ui.theme.LocalSemanticColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -292,10 +299,11 @@ private fun FilterBar(
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Box {
+            Box(modifier = Modifier.weight(1f, fill = false)) {
                 OutlinedButton(onClick = { onShowSessionMenuChange(true) }) {
                     Text(
                         text = selectedTitle,
@@ -333,24 +341,16 @@ private fun FilterBar(
                     }
                 }
             }
-            Text(
-                text = stringResource(R.string.records_count, shownCount, totalCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // 过滤 chips：会话下拉 + 仅失败开关都做成 chip，点按即过滤。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
             FilterChip(
                 selected = onlyFailed,
                 onClick = { onOnlyFailedChange(!onlyFailed) },
                 label = { Text(stringResource(R.string.records_filter_failed)) }
+            )
+            Text(
+                text = stringResource(R.string.records_count, shownCount, totalCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
         }
 
@@ -374,94 +374,136 @@ private fun ToolCallRecordItem(
     timeText: String
 ) {
     val call = row.call
-    // 记录卡片化：每条调用独立成卡，决策结果用徽标突出（外层 Column 包裹卡片与底部分割线，防止在无外层垂直容器时重叠）。
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val clipboard = LocalClipboardManager.current
+    var expanded by remember(call.id) { mutableStateOf(false) }
+    val statusBg = if (call.ok) semantic.successContainer else scheme.errorContainer
+    val statusFg = if (call.ok) semantic.success else scheme.error
+    val borderColor = if (call.ok) scheme.outlineVariant else scheme.error.copy(alpha = 0.4f)
+
+    // 记录卡片化：支持点击展开完整参数与输出，并一键复制排错。
     Column(modifier = Modifier.fillMaxWidth()) {
-    Surface(
-        shape = RoundedCornerShape(Radius.md),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
-    ) {
-        Column(modifier = Modifier.padding(Spacing.md)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = call.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Row(
-            modifier = Modifier.padding(top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+        Surface(
+            shape = RoundedCornerShape(Radius.md),
+            color = scheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+                .clip(RoundedCornerShape(Radius.md))
+                .clickable { expanded = !expanded }
         ) {
-            Text(
-                text = stringResource(
-                    if (call.ok) R.string.records_item_ok else R.string.records_item_failed
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (call.ok) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.error
+            Column(modifier = Modifier.padding(Spacing.md)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Text(
+                        text = call.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = statusBg,
+                        contentColor = statusFg,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (call.ok) R.string.records_item_ok else R.string.records_item_failed
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant
+                    )
                 }
-            )
-            Text(
-                text = stringResource(R.string.records_item_elapsed, call.elapsedMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            StatusBadge(
-                text = stringResource(
-                    toolCallDecisionLabelRes(ToolCallDecision.from(call.decision))
+
+                Row(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Text(
+                        text = stringResource(R.string.records_item_elapsed, call.elapsedMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                    StatusBadge(
+                        text = stringResource(
+                            toolCallDecisionLabelRes(ToolCallDecision.from(call.decision))
+                        )
+                    )
+                    if (!sessionTitle.isNullOrBlank()) {
+                        Text(
+                            text = sessionTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(
+                        R.string.records_item_args,
+                        if (expanded) call.argsJson.take(2_000) else truncateToolCallSummary(call.argsJson)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = if (expanded) FontFamily.Monospace else FontFamily.Default,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = Spacing.sm)
                 )
-            )
-        }
+                Text(
+                    text = stringResource(
+                        R.string.records_item_result,
+                        if (expanded) call.resultText.take(3_000) else truncateToolCallSummary(call.resultText)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = if (expanded) FontFamily.Monospace else FontFamily.Default,
+                    color = if (call.ok) scheme.onSurfaceVariant else scheme.error,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
 
-        if (!sessionTitle.isNullOrBlank()) {
-            Text(
-                text = sessionTitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (expanded) R.string.records_item_collapse_hint
+                            else R.string.records_item_expand_hint
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.primary
+                    )
+                    if (expanded) {
+                        TextButton(onClick = {
+                            val detail = "[${call.name}] ($timeText, ${call.elapsedMs}ms)\nARGS:\n${call.argsJson}\n\nRESULT:\n${call.resultText}"
+                            clipboard.setText(AnnotatedString(detail))
+                        }) {
+                            Text(stringResource(R.string.records_item_copy))
+                        }
+                    }
+                }
+            }
         }
-
-        Text(
-            text = stringResource(
-                R.string.records_item_args,
-                truncateToolCallSummary(call.argsJson)
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = Spacing.sm)
-        )
-        Text(
-            text = stringResource(
-                R.string.records_item_result,
-                truncateToolCallSummary(call.resultText)
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp)
-        )
-        }
-    }
-    HorizontalDivider()
     }
 }
 

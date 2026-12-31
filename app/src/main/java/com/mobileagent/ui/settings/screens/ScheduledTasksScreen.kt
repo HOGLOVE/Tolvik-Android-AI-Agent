@@ -58,6 +58,14 @@ import com.mobileagent.ui.settings.V2Card
 import com.mobileagent.ui.settings.V2EmptyState
 import com.mobileagent.ui.settings.V2Group
 import com.mobileagent.ui.theme.Spacing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
+import com.mobileagent.ui.theme.LocalSemanticColors
+import com.mobileagent.ui.theme.Radius
 import com.mobileagent.model.TASK_TYPE_SHELL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,6 +86,7 @@ fun ScheduledTasksScreen(
     onBack: () -> Unit
 ) {
     var editing by remember { mutableStateOf<ScheduledTaskEntity?>(null) }
+    var deletingTask by remember { mutableStateOf<ScheduledTaskEntity?>(null) }
     var showTemplates by remember { mutableStateOf(false) }
 
     if (showTemplates) {
@@ -137,6 +146,34 @@ fun ScheduledTasksScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
+                val semantic = LocalSemanticColors.current
+                val scheme = MaterialTheme.colorScheme
+                if (needsPermission) {
+                    Surface(
+                        color = semantic.warningContainer,
+                        contentColor = semantic.warning,
+                        shape = RoundedCornerShape(Radius.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.task_allow_notification),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                                Text(stringResource(R.string.task_allow_notification_action))
+                            }
+                        }
+                    }
+                }
+
                 V2Group(title = stringResource(R.string.settings_v2_group_automation)) {
                     if (tasks.isEmpty()) {
                         V2EmptyState(
@@ -163,14 +200,14 @@ fun ScheduledTasksScreen(
                                         Text(
                                             text = stringResource(R.string.task_meta, typeLabel(task), scheduleLabel(task)),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = scheme.onSurfaceVariant
                                         )
                                     }
                                     StatusBadge(
                                         text = stringResource(
                                             if (task.enabled) R.string.provider_enabled else R.string.provider_disabled
                                         ),
-                                        accent = !task.enabled
+                                        accent = task.enabled
                                     )
                                     Switch(
                                         checked = task.enabled,
@@ -182,7 +219,7 @@ fun ScheduledTasksScreen(
                                     Text(
                                         text = stringResource(R.string.task_last_result, formatTime(task.lastRunAt, timeFmt), task.lastResult),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = scheme.onSurfaceVariant,
                                         maxLines = 3,
                                         modifier = Modifier.padding(top = Spacing.md)
                                     )
@@ -194,42 +231,49 @@ fun ScheduledTasksScreen(
                                     TextButton(onClick = { historyExpanded = !historyExpanded }) {
                                         Text(stringResource(R.string.task_history_title, taskHistory.size))
                                     }
-                                    if (historyExpanded) {
-                                        taskHistory.forEach { run ->
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.task_history_row,
-                                                    formatTime(run.startedAt, timeFmt),
-                                                    if (run.ok) stringResource(R.string.task_history_ok) else stringResource(R.string.task_history_fail),
-                                                    run.result
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                modifier = Modifier.padding(start = Spacing.sm, top = Spacing.xs)
-                                            )
-                                        }
-                                        TextButton(onClick = { onClearHistory(task.id) }) {
-                                            Text(stringResource(R.string.task_history_clear))
+                                    AnimatedVisibility(visible = historyExpanded) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                            taskHistory.forEach { run ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(start = Spacing.sm),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Surface(
+                                                        color = if (run.ok) semantic.successContainer else scheme.errorContainer,
+                                                        contentColor = if (run.ok) semantic.success else scheme.error,
+                                                        shape = RoundedCornerShape(50)
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(if (run.ok) R.string.task_history_ok else R.string.task_history_fail),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "${formatTime(run.startedAt, timeFmt)} · ${run.result}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = if (run.ok) scheme.onSurfaceVariant else scheme.error,
+                                                        maxLines = 2,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                            TextButton(onClick = { onClearHistory(task.id) }) {
+                                                Text(stringResource(R.string.task_history_clear))
+                                            }
                                         }
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                     TextButton(onClick = { onRunNow(task.id) }) { Text(stringResource(R.string.task_run_now)) }
                                     TextButton(onClick = { editing = task }) { Text(stringResource(R.string.task_edit)) }
-                                    TextButton(onClick = { onDelete(task.id) }) { Text(stringResource(R.string.common_delete)) }
+                                    TextButton(onClick = { deletingTask = task }) { Text(stringResource(R.string.common_delete)) }
                                 }
                             }
                         }
                         }
                     }
-                }
-
-                if (needsPermission) {
-                    TextButton(
-                        onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                        modifier = Modifier.padding(horizontal = Spacing.sm)
-                    ) { Text(stringResource(R.string.task_allow_notification)) }
                 }
 
                 Text(
@@ -240,6 +284,28 @@ fun ScheduledTasksScreen(
                 )
             }
         }
+    }
+
+    deletingTask?.let { target ->
+        AppAlertDialog(
+            onDismissRequest = { deletingTask = null },
+            title = { Text(stringResource(R.string.task_delete_title)) },
+            text = { Text(stringResource(R.string.task_delete_confirm, target.title)) },
+            confirmButton = {
+                AppDialogConfirmButton(
+                    onClick = {
+                        deletingTask = null
+                        onDelete(target.id)
+                    },
+                    danger = true
+                ) { Text(stringResource(R.string.common_delete)) }
+            },
+            dismissButton = {
+                AppDialogDismissButton(onClick = { deletingTask = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
     }
 }
 
@@ -259,7 +325,7 @@ private fun TaskEditor(
     var personaId by rememberSaveable(task.id) { mutableStateOf(task.personaId) }
     var skillId by rememberSaveable(task.id) { mutableStateOf(task.skillId) }
     var scheduleType by rememberSaveable(task.id) { mutableStateOf(task.scheduleType) }
-    var timeText by rememberSaveable(task.id) { mutableStateOf("%02d:%02d".format(task.hour, task.minute)) }
+    var timeText by rememberSaveable(task.id) { mutableStateOf(formatTimeInput(task.hour, task.minute)) }
     var intervalText by rememberSaveable(task.id) { mutableStateOf(task.intervalMinutes.toString()) }
     var weekday by rememberSaveable(task.id) { mutableIntStateOf(task.weekday) }
     var enabled by rememberSaveable(task.id) { mutableStateOf(task.enabled) }
@@ -509,6 +575,9 @@ private fun weekdayLabel(weekday: Int): String = when (weekday) {
     7 -> stringResource(R.string.task_weekday_sun)
     else -> stringResource(R.string.task_weekday_mon)
 }
+
+internal fun formatTimeInput(hour: Int, minute: Int): String =
+    String.format(Locale.US, "%02d:%02d", hour, minute)
 
 internal fun parseTimeOrNull(text: String): Pair<Int, Int>? {
     val parts = text.trim().split(":")

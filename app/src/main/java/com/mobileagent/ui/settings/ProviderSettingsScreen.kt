@@ -18,7 +18,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +74,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 
 /** 供应商列表 / 新建供应商 / 供应商行（从 SettingsScreen.kt 拆出） */
+private enum class ProviderFilter { ALL, CONFIGURED, CUSTOM }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProviderListScreen(
@@ -75,6 +87,85 @@ fun ProviderListScreen(
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProviderConfig?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(ProviderFilter.ALL) }
+
+    val trimmedQuery = query.trim().lowercase(java.util.Locale.ROOT)
+
+    val pluginConfigsAll = state.providerConfigs
+        .filter { isPluginProviderId(it.providerId) }
+        .sortedByDescending { it.providerId == state.providerId }
+    val customConfigsAll = state.providerConfigs
+        .filter { ProviderPreset.isCustomConfigId(it.providerId) }
+        .sortedByDescending { it.providerId == state.providerId }
+    val orderedPresetsAll = ProviderPreset.ALL
+        .filterNot { it.templateOnly }
+        .sortedBy { preset ->
+            val cfg = state.providerConfigs.firstOrNull { it.providerId == preset.id }
+            when {
+                preset.id == state.providerId -> 0
+                cfg?.apiKey?.isNotBlank() == true || cfg?.models?.isNotEmpty() == true -> 1
+                else -> 2
+            }
+        }
+
+    val configuredCount = orderedPresetsAll.count { preset ->
+        val cfg = state.providerConfigs.firstOrNull { it.providerId == preset.id }
+        cfg?.apiKey?.isNotBlank() == true || cfg?.models?.isNotEmpty() == true
+    } + pluginConfigsAll.count { it.pluginAvailable } + customConfigsAll.count {
+        it.apiKey.isNotBlank() || it.models.isNotEmpty()
+    }
+    val totalModelsCount = state.providerConfigs.sumOf { it.models.size }
+    val activeProviderName = state.providerConfigs
+        .firstOrNull { it.providerId == state.providerId }
+        ?.displayName
+        ?.takeIf { it.isNotBlank() }
+        ?: ProviderPreset.ALL.firstOrNull { it.id == state.providerId }?.displayName
+        ?: state.providerId
+
+    fun matchesQuery(name: String, id: String, models: List<String>): Boolean {
+        if (trimmedQuery.isEmpty()) return true
+        return name.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) ||
+            id.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) ||
+            models.any { it.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) }
+    }
+
+    val orderedPresets = when (filter) {
+        ProviderFilter.CUSTOM -> emptyList()
+        ProviderFilter.CONFIGURED -> orderedPresetsAll.filter { preset ->
+            val cfg = state.providerConfigs.firstOrNull { it.providerId == preset.id }
+            val configured = preset.id == state.providerId ||
+                cfg?.apiKey?.isNotBlank() == true ||
+                cfg?.models?.isNotEmpty() == true
+            val name = cfg?.displayName?.takeIf { it.isNotBlank() } ?: preset.displayName
+            configured && matchesQuery(name, preset.id, cfg?.models.orEmpty())
+        }
+        ProviderFilter.ALL -> orderedPresetsAll.filter { preset ->
+            val cfg = state.providerConfigs.firstOrNull { it.providerId == preset.id }
+            val name = cfg?.displayName?.takeIf { it.isNotBlank() } ?: preset.displayName
+            matchesQuery(name, preset.id, cfg?.models.orEmpty())
+        }
+    }
+    val pluginConfigs = when (filter) {
+        ProviderFilter.CUSTOM -> emptyList()
+        ProviderFilter.CONFIGURED -> pluginConfigsAll.filter { cfg ->
+            (cfg.pluginAvailable || cfg.providerId == state.providerId) &&
+                matchesQuery(cfg.displayName, cfg.providerId, cfg.models)
+        }
+        ProviderFilter.ALL -> pluginConfigsAll.filter { cfg ->
+            matchesQuery(cfg.displayName, cfg.providerId, cfg.models)
+        }
+    }
+    val customConfigs = when (filter) {
+        ProviderFilter.CONFIGURED -> customConfigsAll.filter { cfg ->
+            (cfg.providerId == state.providerId || cfg.apiKey.isNotBlank() || cfg.models.isNotEmpty()) &&
+                matchesQuery(cfg.displayName, cfg.providerId, cfg.models)
+        }
+        ProviderFilter.ALL, ProviderFilter.CUSTOM -> customConfigsAll.filter { cfg ->
+            matchesQuery(cfg.displayName, cfg.providerId, cfg.models)
+        }
+    }
+    val hasAnyVisible = orderedPresets.isNotEmpty() || pluginConfigs.isNotEmpty() || customConfigs.isNotEmpty()
 
     Scaffold(
         topBar = {
@@ -95,102 +186,187 @@ fun ProviderListScreen(
     ) { padding ->
         ResponsiveContentFrame(modifier = Modifier.fillMaxSize().padding(padding)) {
             Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.page)
-        ) {
-            // 按 v2 原型分组；每项一张独立卡片；当前使用中与已配置项优先置顶。
-            val pluginConfigs = state.providerConfigs
-                .filter { isPluginProviderId(it.providerId) }
-                .sortedByDescending { it.providerId == state.providerId }
-            val customConfigs = state.providerConfigs
-                .filter { ProviderPreset.isCustomConfigId(it.providerId) }
-                .sortedByDescending { it.providerId == state.providerId }
-            val orderedPresets = ProviderPreset.ALL
-                .filterNot { it.templateOnly }
-                .sortedBy { preset ->
-                    val cfg = state.providerConfigs.firstOrNull { it.providerId == preset.id }
-                    when {
-                        preset.id == state.providerId -> 0
-                        cfg?.apiKey?.isNotBlank() == true || cfg?.models?.isNotEmpty() == true -> 1
-                        else -> 2
-                    }
-                }
-            V2SectionTitle(stringResource(R.string.provider_list_title))
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                orderedPresets.forEach { preset ->
-                    val config = state.providerConfigs.firstOrNull { it.providerId == preset.id }
-                    val isActive = preset.id == state.providerId
-                    V2Card {
-                        ProviderRow(
-                            name = config?.displayName?.takeIf { it.isNotBlank() } ?: preset.displayName,
-                            icon = providerIcon(preset.id),
-                            active = isActive,
-                            enabled = config?.enabled ?: true,
-                            modelCount = config?.models?.size ?: 0,
-                            hasKey = config?.apiKey?.isNotBlank() == true,
-                            activeModel = if (isActive) state.model else "",
-                            onClick = { onSelectProvider(preset.id) }
-                        )
-                    }
-                }
-            }
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.page)
+            ) {
+                ProviderOverviewCard(
+                    activeProviderName = activeProviderName,
+                    activeModel = state.model,
+                    configuredCount = configuredCount,
+                    totalModelsCount = totalModelsCount
+                )
 
-            // 插件供应商：插件可用时由扩展页管理；插件已卸载/失效时允许在此直接删除残留条目
-            if (pluginConfigs.isNotEmpty()) {
-                V2SectionTitle(stringResource(R.string.plugin_provider_section))
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    pluginConfigs.forEach { config ->
-                        val isActive = config.providerId == state.providerId
-                        V2Card {
-                            ProviderRow(
-                                name = config.displayName.ifBlank { stringResource(R.string.plugin_provider_unnamed) },
-                                icon = providerIcon("custom"),
-                                active = isActive,
-                                enabled = config.enabled && config.pluginAvailable,
-                                modelCount = config.models.size,
-                                hasKey = true,
-                                activeModel = if (isActive) state.model else "",
-                                onClick = { onSelectProvider(config.providerId) },
-                                onDelete = if (!config.pluginAvailable) ({ deleting = config }) else null
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.provider_search_hint)) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.mp_search_clear),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(Radius.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.md)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.sm, bottom = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    FilterChip(
+                        selected = filter == ProviderFilter.ALL,
+                        onClick = { filter = ProviderFilter.ALL },
+                        label = { Text(stringResource(R.string.provider_filter_all)) }
+                    )
+                    FilterChip(
+                        selected = filter == ProviderFilter.CONFIGURED,
+                        onClick = { filter = ProviderFilter.CONFIGURED },
+                        label = { Text(stringResource(R.string.provider_filter_configured)) }
+                    )
+                    FilterChip(
+                        selected = filter == ProviderFilter.CUSTOM,
+                        onClick = { filter = ProviderFilter.CUSTOM },
+                        label = { Text(stringResource(R.string.provider_filter_custom)) }
+                    )
+                }
+
+                if (!hasAnyVisible) {
+                    V2Card(modifier = Modifier.padding(top = Spacing.sm)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.xl),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = if (filter == ProviderFilter.CUSTOM && trimmedQuery.isEmpty()) {
+                                    Icons.Default.Add
+                                } else {
+                                    Icons.Default.SearchOff
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
                             )
+                            Text(
+                                text = stringResource(
+                                    if (filter == ProviderFilter.CUSTOM && trimmedQuery.isEmpty()) {
+                                        R.string.provider_empty_custom
+                                    } else {
+                                        R.string.provider_empty_filtered
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            if (filter == ProviderFilter.CUSTOM && trimmedQuery.isEmpty()) {
+                                FilledTonalButton(onClick = { showAdd = true }) {
+                                    Text(stringResource(R.string.provider_add_title))
+                                }
+                            } else {
+                                FilledTonalButton(onClick = {
+                                    query = ""
+                                    filter = ProviderFilter.ALL
+                                }) {
+                                    Text(stringResource(R.string.provider_clear_filter))
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            if (customConfigs.isNotEmpty()) {
-                V2SectionTitle(stringResource(R.string.provider_custom_desc))
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    customConfigs.forEach { config ->
-                        val isActive = config.providerId == state.providerId
-                        V2Card {
-                            ProviderRow(
-                                name = config.displayName.ifBlank { stringResource(R.string.provider_unnamed) },
-                                icon = providerIcon("custom"),
-                                active = isActive,
-                                enabled = config.enabled,
-                                modelCount = config.models.size,
-                                hasKey = config.apiKey.isNotBlank(),
-                                activeModel = if (isActive) state.model else "",
-                                onClick = { onSelectProvider(config.providerId) },
-                                onDelete = { deleting = config }
-                            )
+                if (orderedPresets.isNotEmpty()) {
+                    V2SectionTitle(stringResource(R.string.provider_list_title))
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        orderedPresets.forEach { preset ->
+                            val config = state.providerConfigs.firstOrNull { it.providerId == preset.id }
+                            val isActive = preset.id == state.providerId
+                            V2Card {
+                                ProviderRow(
+                                    name = config?.displayName?.takeIf { it.isNotBlank() } ?: preset.displayName,
+                                    icon = providerIcon(preset.id),
+                                    active = isActive,
+                                    enabled = config?.enabled ?: true,
+                                    modelCount = config?.models?.size ?: 0,
+                                    hasKey = config?.apiKey?.isNotBlank() == true,
+                                    activeModel = if (isActive) state.model else "",
+                                    onClick = { onSelectProvider(preset.id) }
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Text(
-                text = stringResource(R.string.provider_list_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.lg)
-            )
-            // 明文白名单入口已移到供应商「高级设置」页：与 apiPath / 自定义请求头
-            // 一样属于按供应商配置的网络项，集中在一处编辑，避免列表页与详情页两份入口。
-        }
+                // 插件供应商：插件可用时由扩展页管理；插件已卸载/失效时允许在此直接删除残留条目
+                if (pluginConfigs.isNotEmpty()) {
+                    V2SectionTitle(stringResource(R.string.plugin_provider_section))
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        pluginConfigs.forEach { config ->
+                            val isActive = config.providerId == state.providerId
+                            V2Card {
+                                ProviderRow(
+                                    name = config.displayName.ifBlank { stringResource(R.string.plugin_provider_unnamed) },
+                                    icon = providerIcon("custom"),
+                                    active = isActive,
+                                    enabled = config.enabled && config.pluginAvailable,
+                                    modelCount = config.models.size,
+                                    hasKey = true,
+                                    activeModel = if (isActive) state.model else "",
+                                    onClick = { onSelectProvider(config.providerId) },
+                                    onDelete = if (!config.pluginAvailable) ({ deleting = config }) else null
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (customConfigs.isNotEmpty()) {
+                    V2SectionTitle(stringResource(R.string.provider_custom_desc))
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        customConfigs.forEach { config ->
+                            val isActive = config.providerId == state.providerId
+                            V2Card {
+                                ProviderRow(
+                                    name = config.displayName.ifBlank { stringResource(R.string.provider_unnamed) },
+                                    icon = providerIcon("custom"),
+                                    active = isActive,
+                                    enabled = config.enabled,
+                                    modelCount = config.models.size,
+                                    hasKey = config.apiKey.isNotBlank(),
+                                    activeModel = if (isActive) state.model else "",
+                                    onClick = { onSelectProvider(config.providerId) },
+                                    onDelete = { deleting = config }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.provider_list_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.lg)
+                )
+            }
         }
     }
 
@@ -227,6 +403,87 @@ fun ProviderListScreen(
                 AppDialogDismissButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
+    }
+}
+
+@Composable
+private fun ProviderOverviewCard(
+    activeProviderName: String,
+    activeModel: String,
+    configuredCount: Int,
+    totalModelsCount: Int
+) {
+    V2Card(modifier = Modifier.padding(top = Spacing.sm)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.provider_overview_active),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = activeProviderName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (activeModel.isNotBlank()) {
+                        Text(
+                            text = activeModel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    ProviderMetricPill(
+                        label = stringResource(R.string.provider_overview_configured),
+                        value = configuredCount.toString()
+                    )
+                    ProviderMetricPill(
+                        label = stringResource(R.string.provider_overview_models),
+                        value = totalModelsCount.toString()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderMetricPill(label: String, value: String) {
+    Surface(
+        shape = RoundedCornerShape(Radius.sm),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

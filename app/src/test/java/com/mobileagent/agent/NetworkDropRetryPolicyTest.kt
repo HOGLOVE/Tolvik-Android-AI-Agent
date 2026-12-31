@@ -9,6 +9,8 @@ import java.net.ConnectException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
 
 class NetworkDropRetryPolicyTest {
 
@@ -17,9 +19,12 @@ class NetworkDropRetryPolicyTest {
         assertTrue(isTransientNetworkDrop(UnknownHostException("Unable to resolve host")))
         assertTrue(isTransientNetworkDrop(ConnectException("Failed to connect")))
         assertTrue(isTransientNetworkDrop(SocketException("Software caused connection abort")))
+        assertTrue(isTransientNetworkDrop(SocketException("Broken pipe")))
         assertTrue(isTransientNetworkDrop(SocketTimeoutException("Read timed out")))
         assertTrue(isTransientNetworkDrop(IOException("wrapped", SocketException("reset"))))
+        assertTrue(isTransientNetworkDrop(SSLException("Write error: Broken pipe")))
 
+        assertFalse(isTransientNetworkDrop(SSLHandshakeException("Certificate pinning failure")))
         assertFalse(isTransientNetworkDrop(ApiHttpException(statusCode = 500, retryAfterMs = null, message = "Internal Server Error")))
         assertFalse(isTransientNetworkDrop(ApiHttpException(statusCode = 429, retryAfterMs = null, message = "Rate limited")))
         assertFalse(isTransientNetworkDrop(IllegalStateException("local bug")))

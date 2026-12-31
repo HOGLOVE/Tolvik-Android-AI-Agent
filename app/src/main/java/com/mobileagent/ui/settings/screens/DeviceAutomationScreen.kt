@@ -30,7 +30,14 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -120,6 +127,34 @@ fun DeviceAutomationScreen(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back)
                         )
+                    }
+                },
+                actions = {
+                    if (recording) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.padding(end = Spacing.md)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FiberManualRecord,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.dev_recording_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -420,18 +455,55 @@ private fun StatusBadge(text: String, positive: Boolean) {
 
 @Composable
 private fun InlineMessageBox(text: String, modifier: Modifier = Modifier) {
+    val isError = isDeviceErrorMessage(text)
+    val container = if (isError) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+    }
+    val contentColor = if (isError) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    }
     Surface(
         shape = RoundedCornerShape(Radius.sm),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = container,
         modifier = modifier.fillMaxWidth()
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Icon(
+                imageVector = if (isError) Icons.Default.ErrorOutline else Icons.Default.CheckCircleOutline,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
+}
+
+private fun isDeviceErrorMessage(text: String): Boolean {
+    val lower = text.lowercase()
+    return lower.contains("失败") ||
+        lower.contains("错误") ||
+        lower.contains("未检测") ||
+        lower.contains("未连接") ||
+        lower.contains("不可用") ||
+        lower.contains("异常") ||
+        lower.contains("failed") ||
+        lower.contains("error") ||
+        lower.contains("not found") ||
+        lower.contains("denied")
 }
 
 @Composable
@@ -524,6 +596,7 @@ private fun DeviceScriptsSection(
     var expanded by rememberSaveable { mutableStateOf(recording) }
     var nameDialog by remember { mutableStateOf<NameDialogState?>(null) }
     var pendingDelete by remember { mutableStateOf<DeviceScriptEntity?>(null) }
+    var scriptSearch by rememberSaveable { mutableStateOf("") }
 
     // 开始录制或外部触发录制时自动展开，避免忘记处于录制状态
     LaunchedEffect(recording) {
@@ -611,23 +684,62 @@ private fun DeviceScriptsSection(
                     )
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (recording) {
-                        TextButton(
-                            onClick = { nameDialog = NameDialogState(saveScriptTitle, "", onSaveRecording) }
+                if (recording) {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.md),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(Spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            Text(stringResource(R.string.dev_stop_and_save))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FiberManualRecord,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.dev_recording_banner_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = { nameDialog = NameDialogState(saveScriptTitle, "", onSaveRecording) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    )
+                                ) {
+                                    Text(stringResource(R.string.dev_stop_and_save))
+                                }
+                                TextButton(onClick = onCancelRecording) {
+                                    Text(stringResource(R.string.dev_cancel_recording))
+                                }
+                            }
                         }
-                        TextButton(onClick = onCancelRecording) {
-                            Text(stringResource(R.string.dev_cancel_recording))
-                        }
-                    } else {
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         TextButton(onClick = onStartRecording) {
                             Text(stringResource(R.string.dev_start_recording))
                         }
@@ -657,7 +769,49 @@ private fun DeviceScriptsSection(
                         )
                     )
                 } else {
-                    scripts.forEach { script ->
+                    if (scripts.size >= 4) {
+                        OutlinedTextField(
+                            value = scriptSearch,
+                            onValueChange = { scriptSearch = it },
+                            placeholder = { Text(stringResource(R.string.dev_script_search_hint)) },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = if (scriptSearch.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { scriptSearch = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.dev_script_search_clear),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+                        )
+                    }
+                    val q = scriptSearch.trim().lowercase()
+                    val filteredScripts = remember(scripts, q) {
+                        if (q.isEmpty()) scripts
+                        else scripts.filter { it.name.lowercase().contains(q) }
+                    }
+                    if (filteredScripts.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.dev_script_search_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                        )
+                    }
+                    filteredScripts.forEach { script ->
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                             modifier = Modifier.padding(horizontal = Spacing.lg)
@@ -675,12 +829,29 @@ private fun DeviceScriptsSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
-                                Text(
-                                    text = script.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                ) {
+                                    Text(
+                                        text = script.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(Radius.sm),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.dev_step_count_badge, steps.size),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = stringResource(
                                         R.string.dev_steps_summary,

@@ -21,6 +21,7 @@ import com.mobileagent.data.task.TaskStateBlock
 import com.mobileagent.data.task.TaskStep
 import com.mobileagent.agent.ToolDecision
 import com.mobileagent.util.humanizeError
+import com.mobileagent.util.runCatchingCancellable
 import com.mobileagent.util.AppLog
 import com.mobileagent.util.SearchQuery
 import com.mobileagent.util.mergePromptIntoInput
@@ -63,99 +64,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
-
-data class ChatUiState(
-    val sessionId: Long? = null,
-    val sessions: List<SessionEntity> = emptyList(),
-    /** 处于「被手动停止、尚未完成」状态的会话 id（抽屉里打 ⚡ 徽标）。 */
-    val interruptedSessionIds: Set<Long> = emptySet(),
-    val messages: List<MessageEntity> = emptyList(),
-    val toolCalls: List<ToolCallEntity> = emptyList(),
-    val input: String = "",
-    val running: Boolean = false,
-    val currentRound: Int = 0,
-    val maxRounds: Int = 0,
-    val error: String? = null,
-    val settings: AppSettings = AppSettings(),
-    val sidebarOpen: Boolean = false,
-    val pendingConfirmation: PendingConfirmation? = null,
-    val runningTool: String? = null,
-    /**
-     * 当前会话活跃任务的计划步骤（任务进度条数据源）。
-     * 只存内存：它随 TaskStateEntity 实时刷新，不进消息表；会话切走即清空，
-     * 避免上一会话的进度条画到下一个会话上。
-     */
-    val taskSteps: List<TaskStep> = emptyList(),
-    /** 当前助手消息正在执行的供应商原生工具进度。 */
-    val nativeToolProgress: NativeToolProgress? = null,
-    /**
-     * 本轮 reasoning 增量累积（仅内存、不落库）：Round 边界清空。
-     * 只用来给气泡实时渲染「正在想」的草稿，与正文 [MessageEntity.content] 无关。
-     */
-    val thinkingDraft: String = "",
-    /**
-     * 当前思考段是否仍在流式输出。
-     *
-     * ToolStart / 首个正文 Delta / Round / 收尾之后置 false：思考已经结束，卡片该收成一行，
-     * 不能因为草稿还没清空就继续显示「思考中…」。
-     */
-    val thinkingStreaming: Boolean = false,
-    /** 已结束思考段的耗时（毫秒）；未结束或没有思考段时为 null。 */
-    val thinkingMs: Long? = null,
-    val pendingAttachments: List<Attachment> = emptyList(),
-    /** 模型转写进行中。 */
-    val voiceBusy: Boolean = false,
-    val personas: List<PersonaEntity> = emptyList(),
-    val subAgentRuns: List<SubAgentRun> = emptyList(),
-
-    /** 待发送的引用目标（长按消息 → 引用）；发送后清空。 */
-    val quoted: QuotedMessage? = null,
-    /**
-     * 「待发送」队列：AI 执行期间用户发送的消息只入队不执行，任务结束自动续发。
-     * 仅存内存，进程被杀即丢。
-     */
-    val queuedMessages: List<QueuedMessage> = emptyList(),
-
-    /**
-     * 每条助手消息「本轮注入了几条长期记忆」：messageId → 条数。
-     *
-     * 只存内存、不落库：这是透明度信息（气泡 meta 行的「记忆 n」），进程重启后消息照常显示，
-     * 只是不再带这个计数。条目上限 [MAX_INJECTED_MEMORY_ENTRIES]，超出丢最旧，避免长会话无限增长。
-     */
-    val injectedMemoryCounts: Map<Long, Int> = emptyMap(),
-
-    /**
-     * 当前会话的运行配置覆盖（1.23.42）：模型 / 思考档 / 执行节奏。
-     * 空 = 全部继承全局。切换会话时从 sessions 行重算，不写全局设置。
-     */
-    val sessionOverride: SessionOverride = SessionOverride.NONE,
-    /** 当前会话正在执行任务时锁定的工作区名称；非运行中为 null（顶栏跟随全局激活工作区）。 */
-    val lockedWorkspaceName: String? = null
-) {
-    /**
-     * 本会话实际生效的设置（全局 + 覆盖）。
-     * UI 显示与派发都读它，避免「输入栏显示 Kimi、实际请求打 DeepSeek」这类错位。
-     */
-    val effectiveSettings: AppSettings get() = settings.withRunOverrides(sessionOverride)
-}
-
-/** 引用回复的目标消息快照。 */
-data class QuotedMessage(
-    val id: Long,
-    val role: String,
-    val summary: String
-)
-
-data class PendingConfirmation(
-    val toolName: String,
-    val argsJson: String,
-    val respond: (ToolDecision) -> Unit,
-    /** 文件类工具的 diff 预演；null 时浮层只显示参数 JSON。 */
-    val diffPreview: String? = null,
-    /** 只接受「本次允许」：设置类工具按次确认，隐藏「本会话总是允许」。 */
-    val perCallOnly: Boolean = false
-)
 
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -273,6 +183,23 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val favorites by lazy {
         ChatFavoritesController(locator.favoriteRepository, locator.settingsStore, viewModelScope)
     }
+    /** 正在执行破坏性重派发（regenerate / editMessage）的会话集合，防双击重入交错删消息。 */
+    private val destructiveDispatchSessions = ConcurrentHashMap.newKeySet<Long>()
+
+    /** 进行中的语音转写计数：并发转写时只有全部结束后才把 voiceBusy 置 false。 */
+    private val activeVoiceTranscriptions = AtomicInteger(0)
+
+    /** 消息动作：复制、组级删除、引用与快捷提示。 */
+    private val messageActions by lazy {
+        ChatMessageActionsDelegate(
+            app = app,
+            scope = viewModelScope,
+            state = _state,
+            repository = locator.chatRepository,
+            str = { id, args -> str(id, *args) },
+            cancelSessionRunAndJoin = { sid -> cancelSessionRunAndJoin(sid) }
+        )
+    }
 
     /** 附件：选择、校验与清理（第 4 阶段从本类抽出）。 */
     private val attachmentManager by lazy {
@@ -299,6 +226,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             onProgress = { sessionId, round, max, tool ->
                 notifyProgress(sessionId, round, max, tool)
             }
+        )
+    }
+    /** 单轮上下文装配：自动命名资格、附件镜像、技能提示词与记忆检索。 */
+    private val runContextPreparer by lazy {
+        ChatRunContextPreparer(
+            locator = locator,
+            scope = viewModelScope,
+            attachmentManager = attachmentManager,
+            expandPromptVars = ::expandPromptVars
         )
     }
     /** 回合后处理：自动/手动标题生成与长期记忆增量提炼。 */
@@ -980,8 +916,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             if (runs.isRunning(sessionId)) return@launch
             if (!canStartDestructiveDispatch(sessionId, override, config.personaId)) return@launch
             AppLog.info("chat", "降档重试：思考档位 $current→$next，重发上一条提问")
-            // 重发会再落一条用户消息，先把上一条连同其后的失败占位回复一起删掉，
-            // 否则历史里出现两条一模一样的提问。
             locator.chatRepository.deleteMessagesFrom(sessionId, lastUser.id)
             val payload = buildSendPayload(
                 sessionId = sessionId,
@@ -998,43 +932,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun copyMessage(message: MessageEntity) {
-        val clipboard = getApplication<android.app.Application>()
-            .getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                as? android.content.ClipboardManager
-        runCatching {
-            clipboard?.setPrimaryClip(
-                android.content.ClipData.newPlainText("message", message.content)
-            )
-        }
-    }
+    fun copyMessage(message: MessageEntity) = messageActions.copyMessage(message)
 
-    /**
-     * 组级删除的起点：一次提问产生的助手消息已合并成一个气泡，删最终回答时
-     * 必须从组内首条开始删，否则中间轮会变成没有回答的孤儿气泡。
-     */
-    private fun deleteAnchorId(message: MessageEntity): Long {
-        if (message.role != ROLE_ASSISTANT) return message.id
-        val anchor = MessageGrouping.group(_state.value.messages)
-            .filterIsInstance<AssistantRun>()
-            .firstOrNull { it.containsId(message.id) }
-            ?.anchorId
-        return anchor ?: message.id
-    }
-
-    fun deleteMessage(message: MessageEntity) {
-        val sessionId = message.sessionId
-        viewModelScope.launch {
-            // 工具调用记录引用助手消息；先中断并等待整轮会话结束，避免执行中的工具继续写已删除消息。
-            cancelSessionRunAndJoin(sessionId)
-            // 删除该消息及其之后的全部消息（避免留下断链的工具调用记录）
-            locator.chatRepository.deleteMessagesFrom(sessionId, deleteAnchorId(message))
-            locator.chatRepository.touchSession(sessionId)
-        }
-    }
-
-    /** 正在执行破坏性重派发（regenerate / editMessage）的会话集合，防双击重入交错删消息。 */
-    private val destructiveDispatchSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    fun deleteMessage(message: MessageEntity) = messageActions.deleteMessage(message)
 
     fun regenerate(message: MessageEntity) {
         val sessionId = message.sessionId
@@ -1433,46 +1333,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 长按消息 → 引用：把目标消息快照挂到输入栏上方。 */
-    fun quoteMessage(message: MessageEntity) {
-        _state.update {
-            it.copy(
-                quoted = QuotedMessage(
-                    id = message.id,
-                    role = message.role,
-                    summary = normalizeQuotedSummary(message.content)
-                )
-            )
-        }
-    }
+    fun quoteMessage(message: MessageEntity) = messageActions.quoteMessage(message)
 
     /** 取消引用（点引用条上的 ×）。 */
-    fun clearQuote() {
-        _state.update { it.copy(quoted = null) }
-    }
+    fun clearQuote() = messageActions.clearQuote()
 
-    /**
-     * 「＋」面板的「引用」：不指定消息时，引用当前会话最后一条助手回复
-     * （用户最常见的诉求是「接着这句问」）。无助手回复则给出提示。
-     */
-    fun quoteLastReply() {
-        val lastAssistant = _state.value.messages.lastOrNull { it.role == ROLE_ASSISTANT }
-        if (lastAssistant == null) {
-            _state.update { it.copy(error = str(R.string.chat_quote_no_reply)) }
-            return
-        }
-        quoteMessage(lastAssistant)
-    }
+    /** 「＋」面板的「引用」：不指定消息时引用当前会话最后一条助手回复。 */
+    fun quoteLastReply() = messageActions.quoteLastReply()
 
-    /**
-     * 插入一条快捷提示词到输入框（UX Batch 2.3）。
-     *
-     * 只插入、不发送：用户常要基于模板再改几句。
-     * 插入位置 = 当前输入框文本的光标处；已有内容时补一个空格分隔，避免首尾粘连。
-     */
-    fun insertPrompt(body: String) {
-        if (body.isBlank()) return
-        _state.update { it.copy(input = mergePromptIntoInput(it.input, body)) }
-    }
+    /** 插入一条快捷提示词到输入框（只插入、不发送）。 */
+    fun insertPrompt(body: String) = messageActions.insertPrompt(body)
 
     /**
      * 停止**当前会话**这一条（A 口径）。
@@ -1555,8 +1425,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     currentOverride = if (_state.value.sessionId == sessionId) _state.value.sessionOverride else SessionOverride.NONE
                 )
                 if (!canStartDestructiveDispatch(sessionId, config.override, config.personaId)) return@launch
-                // 编辑用户消息会删除该消息之后的整段执行历史；先取消并等待同会话旧运行释放槽位，
-                // 避免工具结果仍引用正在被级联删除的助手消息，也避免 launchDispatch 被旧槽位静默丢弃。
                 cancelSessionRunAndJoin(sessionId)
                 locator.chatRepository.deleteMessagesFrom(sessionId, message.id)
                 val payload = buildSendPayload(
@@ -1600,8 +1468,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadBranchDiff(sessionId: Long) = branches.load(sessionId)
 
-    private val activeVoiceTranscriptions = java.util.concurrent.atomic.AtomicInteger(0)
-
     /** 模型转写：把录音文件上传到供应商的转写接口，结果追加到输入框。 */
     fun transcribeVoice(file: File, originSessionId: Long? = _state.value.sessionId) {
         val settings = _state.value.effectiveSettings
@@ -1616,11 +1482,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(voiceBusy = true) }
         viewModelScope.launch {
             try {
-                val result = com.mobileagent.util.runCatchingCancellable {
+                val result = runCatchingCancellable {
                     speech.transcribe(
                         createClient = {
                             locator.createPooledProviderClient(
-                                settings.baseUrl, settings.apiKey, settings.apiPath,
+                                settings.baseUrl,
+                                settings.apiKey,
+                                settings.apiPath,
                                 com.mobileagent.util.parseHeaders(settings.extraHeaders)
                             )
                         },
@@ -1719,7 +1587,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             // 记忆召回与相关技能匹配继续使用原始用户输入，避免转文档后丢失原文关键词；
             // 附件列表用 effectiveAttachments，确保新生成的文本文档同步镜像到工作区 .attachments/。
-            val context = prepareRunContext(sessionId, text, effectiveAttachments, settings, activePersona, workspace)
+            val context = runContextPreparer.prepare(sessionId, text, effectiveAttachments, settings, activePersona, workspace)
             // carryOver 是一次性快照：取走即清空，避免下一轮重复注入同一段上下文
             val snapshot = if (carryOverSessionId == null || carryOverSessionId == sessionId) {
                 carryOver.also {
@@ -1773,114 +1641,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             // 带上自己的 Job：看门狗/自愈若已强行复位并启动同会话新任务，这里不能再复位一次
             releaseRunSlot(sessionId, expectedJob = coroutineContext[Job])
         }
-    }
-
-    /**
-     * 一轮对话的初始化结果：本轮提示词、注入的记忆与自动命名资格。
-     *
-     * 抽出来是为了让 [runDispatch] 只剩「初始化 → 收集事件 → 收尾」三段骨架。
-     * 字段赋值顺序即原局部变量的求值顺序，不要重排（自动命名资格必须在写库前取）。
-     */
-    private class RunContext(
-        /** 本轮允许自动命名时带上库里的旧 (state, attempts)；null = 本轮没资格。 */
-        val autoTitleGate: AutoTitleGate?,
-        val personaPrompt: String,
-        val memories: List<String>,
-        val injectedCount: Int,
-        /**
-         * 本轮相关技能的注入文本（1.23.97）：由 [SkillCatalog.renderRelevant] 渲染，
-         * 空串 = 本轮无命中，不注入。**不拼进 [personaPrompt]**——那段是系统提示首段，
-         * 要跨轮逐字一致才能命中前缀缓存；这段每轮按输入变化，走独立 system 消息通道。
-         */
-        val skillRelevantText: String
-    )
-
-    /**
-     * 组装本轮提示词与注入记忆。
-     *
-     * 顺序与拆分前的 `runDispatch` 逐行一致：先取自动命名资格（此时标题还没被改），
-     * 再镜像文本附件、拼技能/插件块、按检索结果注入记忆、登记去重基线、回写命中计数。
-     */
-    private suspend fun prepareRunContext(
-        sessionId: Long,
-        text: String,
-        attachments: List<Attachment>,
-        settings: AppSettings,
-        activePersona: PersonaEntity?,
-        workspace: com.mobileagent.data.workspace.Workspace
-    ): RunContext {
-        // 会话列表由 Room Flow 异步驱动，刚创建/切入的新会话可能尚未出现在 UI sessions 快照里。
-        // 自动命名资格以数据库里的标题状态机为准（不再比标题字符串），否则首轮任务可能在 Finished 时被永久漏掉。
-        val autoTitleGate = try {
-            // 用 ?.let 而不是 `session == null ||`：else 分支要拿到非空行，智能转换不跨 when 的条件传播。
-            locator.chatRepository.getSession(sessionId)?.let { session ->
-                when {
-                    // done / failed / user 都是终态，属于正常路径，这里不打日志免得每轮对话都刷一条
-                    session.titleState != SESSION_TITLE_STATE_PENDING -> null
-                    session.titleAttempts >= ChatPostProcessor.MAX_TITLE_ATTEMPTS -> {
-                        AppLog.info(
-                            "chat-title",
-                            "gate=skip session=$sessionId state=${session.titleState} " +
-                                "attempts=${session.titleAttempts} reason=attempts-exhausted"
-                        )
-                        null
-                    }
-                    else -> AutoTitleGate(session.titleState, session.titleAttempts)
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLog.error(
-                "chat-title",
-                "gate=skip session=$sessionId reason=read-failed detail=${e.message ?: e::class.simpleName}", e
-            )
-            null
-        }
-        // 文本附件在工作区里留一份副本，供模型在注入被截断后用 read_file 读全原文
-        attachmentManager.mirrorTextAttachmentsToWorkspace(attachments, workspace)
-        val skills = locator.extensionRepository.enabledSkills()
-        // 技能目录进系统提示首段：必须跨轮逐字一致，否则前缀缓存逐轮失效。
-        val skillCatalog = com.mobileagent.agent.SkillCatalog.render(skills)
-        // 本轮相关技能走独立 system 消息（与记忆同通道）：这里按本轮输入筛选，
-        // 每轮都不同，因此绝不能拼进上面的 personaPrompt。
-        val skillRelevantText = com.mobileagent.agent.SkillCatalog.renderRelevant(
-            com.mobileagent.agent.SkillCatalog.selectRelevant(skills, text)
-        )
-        val pluginBlock = locator.extensionRepository.enabledPluginPrompts()
-            .joinToString("") { "\n\n$it" }
-        val personaPrompt = expandPromptVars(
-            activePersona?.systemPrompt?.takeIf { it.isNotBlank() } ?: settings.systemPrompt,
-            settings,
-            activePersona
-        ) + skillCatalog + pluginBlock
-        // 记忆按检索结果注入（TopK + 每类配额），不再整段塞全部启用记忆：
-        // 全量注入既挤上下文，也容易把无关记忆带进回答。本轮输入就是检索信号；
-        // 无命中时退化为「pinned → 类别顺序 → 更新时间」，保证常用偏好仍在。
-        // run 内（含每轮重召回）用 run 启动时的检索配置快照，跑到一半改 TopK 不影响本轮；
-        // 非 run 上下文（插件桥 / 单测）才回读实时 prefs，行为与改前一致。
-        val recallConfig = currentRunRecallConfigOr { locator.settingsStore.memoryRecallConfig() }
-        val recalled = locator.memoryRepository.selectDetailed(
-            locator.memoryRepository.enabledFor(activePersona),
-            text,
-            recallConfig
-        )
-        val memories = recalled.map { it.memory.content }
-        // 每轮重召回（1.21.34 P1）：把首轮注入行按会话交给 ServiceLocator，供第 2+ 轮去重。
-        // 1.21.41（P2-8）：原为进程级单槽，两个会话并发会互相覆盖去重基线。
-        locator.rememberRunMemories(sessionId, memories)
-        // M5′（1.21.22）：记下本轮注入条数，Finished 拿到 messageId 后写进 state，
-        // 气泡 meta 行据此显示「记忆 n」（仍受「显示消息元信息」开关门控）。
-        val injectedCount = memories.size
-        // 命中回写（1.21.18）：useCount / lastUsedAt 供检索的「常用优先」轻加权。
-        // 不阻塞本轮请求，也允许失败——统计丢了只影响下一次排序，不影响这次回答。
-        if (recalled.isNotEmpty()) {
-            val usedIds = recalled.map { it.memory.id }
-            viewModelScope.launch {
-                com.mobileagent.util.runCatchingCancellable { locator.memoryRepository.bumpUsage(usedIds) }
-            }
-        }
-        return RunContext(autoTitleGate, personaPrompt, memories, injectedCount, skillRelevantText)
     }
 
     /**

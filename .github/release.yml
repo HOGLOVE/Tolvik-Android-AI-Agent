@@ -5,24 +5,24 @@ changelog:
     authors:
       - dependabot
   categories:
-    - title: "✨ New Features / 新功能"
+    - title: "✨ New Features"
       labels:
         - enhancement
         - feature
-    - title: "🐛 Bug Fixes / 问题修复"
+    - title: "🐛 Bug Fixes"
       labels:
         - bug
-    - title: "🔒 Security / 安全加固"
+    - title: "🔒 Security"
       labels:
         - security
-    - title: "📖 Documentation / 文档"
+    - title: "📖 Documentation"
       labels:
         - documentation
-    - title: "🔧 Maintenance & CI / 工程与维护"
+    - title: "🔧 Maintenance & CI"
       labels:
         - ci
         - dependencies
         - chore
-    - title: "Other Changes / 其他变更"
+    - title: "Other Changes"
       labels:
         - "*"

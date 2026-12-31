@@ -2,23 +2,32 @@ package com.mobileagent.ui.settings.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,13 +53,18 @@ import com.mobileagent.ui.settings.ChoiceRow
 import com.mobileagent.ui.settings.StatusBadge
 import com.mobileagent.ui.settings.V2EmptyState
 import com.mobileagent.ui.settings.V2Group
+import androidx.compose.ui.text.font.FontFamily
+import com.mobileagent.ui.panels.AppAlertDialog
+import com.mobileagent.ui.panels.AppDialogConfirmButton
+import com.mobileagent.ui.panels.AppDialogDismissButton
+import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 
 /**
  * 模型参数预设管理页（WP-3.2）。数据由 ViewModel 持有，本页只负责展示与回传意图。
  * 紧凑卡片式：每个预设一张卡，可直接编辑；底部分区把预设绑定到助手。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatParamPresetScreen(
     presets: List<ChatParamPreset>,
@@ -63,6 +77,8 @@ fun ChatParamPresetScreen(
     onBack: () -> Unit
 ) {
     var editing by remember { mutableStateOf<ChatParamPreset?>(null) }
+    var pendingDeletePreset by remember { mutableStateOf<ChatParamPreset?>(null) }
+    var openBindPersonaId by remember { mutableStateOf<Long?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -123,17 +139,24 @@ fun ChatParamPresetScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.param_preset_summary,
-                                    preset.temperature,
-                                    preset.thinkingLevel,
-                                    preset.verbosity,
-                                    preset.perfMode
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PresetParamPill(
+                                    text = stringResource(R.string.param_preset_pill_temp, preset.temperature.toString()),
+                                    monospace = true
+                                )
+                                PresetParamPill(
+                                    text = stringResource(R.string.param_preset_pill_thinking, preset.thinkingLevel)
+                                )
+                                PresetParamPill(
+                                    text = stringResource(R.string.param_preset_pill_verbosity, preset.verbosity)
+                                )
+                                PresetParamPill(
+                                    text = stringResource(R.string.param_preset_pill_perf, preset.perfMode)
+                                )
+                            }
                             StatusBadge(
                                 text = when {
                                     boundNames.isEmpty() -> stringResource(R.string.param_preset_unbound)
@@ -146,8 +169,11 @@ fun ChatParamPresetScreen(
                                 TextButton(onClick = { editing = preset }) {
                                     Text(stringResource(R.string.param_preset_edit))
                                 }
-                                TextButton(onClick = { onDelete(preset.id) }) {
-                                    Text(stringResource(R.string.common_delete))
+                                TextButton(onClick = { pendingDeletePreset = preset }) {
+                                    Text(
+                                        text = stringResource(R.string.common_delete),
+                                        color = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                         }
@@ -155,27 +181,59 @@ fun ChatParamPresetScreen(
                 }
 
                 if (presets.isNotEmpty() && personas.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.param_preset_bind_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 10.dp)
-                    )
-                    personas.forEach { persona ->
-                        val boundId = bindings.byPersona[persona.id.toString()]
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(text = persona.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = {
-                                // 循环切换：无绑定 → 第一个预设 → 下一个 → … → 解除
-                                val idx = presets.indexOfFirst { it.id == boundId }
-                                val next = if (idx + 1 >= presets.size) null else presets[idx + 1].id
-                                onBind(persona.id, next)
-                            }) {
-                                Text(boundId?.let { id -> presets.firstOrNull { it.id == id }?.name ?: stringResource(R.string.param_preset_unbound) }
-                                    ?: stringResource(R.string.param_preset_unbound))
+                    V2Group(title = stringResource(R.string.param_preset_bind_title)) {
+                        personas.forEachIndexed { idx, persona ->
+                            if (idx > 0) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = Spacing.lg))
+                            }
+                            val boundId = bindings.byPersona[persona.id.toString()]
+                            val boundName = boundId?.let { id ->
+                                presets.firstOrNull { it.id == id }?.name
+                            } ?: stringResource(R.string.param_preset_unbound)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = persona.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box {
+                                    TextButton(onClick = { openBindPersonaId = persona.id }) {
+                                        Text("$boundName ▾")
+                                    }
+                                    DropdownMenu(
+                                        expanded = openBindPersonaId == persona.id,
+                                        onDismissRequest = { openBindPersonaId = null }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.param_preset_unbound_global)) },
+                                            trailingIcon = if (boundId == null) {
+                                                { Icon(Icons.Default.Check, contentDescription = null) }
+                                            } else null,
+                                            onClick = {
+                                                openBindPersonaId = null
+                                                onBind(persona.id, null)
+                                            }
+                                        )
+                                        presets.forEach { preset ->
+                                            DropdownMenuItem(
+                                                text = { Text(preset.name) },
+                                                trailingIcon = if (boundId == preset.id) {
+                                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                                } else null,
+                                                onClick = {
+                                                    openBindPersonaId = null
+                                                    onBind(persona.id, preset.id)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -183,6 +241,57 @@ fun ChatParamPresetScreen(
             }
         }
         } // else
+    }
+
+    pendingDeletePreset?.let { target ->
+        val boundNames = personas
+            .filter { bindings.byPersona[it.id.toString()] == target.id }
+            .map { it.name }
+        AppAlertDialog(
+            onDismissRequest = { pendingDeletePreset = null },
+            title = { Text(stringResource(R.string.param_preset_delete_title, target.name)) },
+            text = {
+                Text(
+                    if (boundNames.isNotEmpty()) {
+                        stringResource(R.string.param_preset_delete_bound_desc, boundNames.joinToString("、"))
+                    } else {
+                        stringResource(R.string.param_preset_delete_desc)
+                    }
+                )
+            },
+            confirmButton = {
+                AppDialogConfirmButton(
+                    onClick = {
+                        pendingDeletePreset = null
+                        onDelete(target.id)
+                    },
+                    danger = true
+                ) {
+                    Text(stringResource(R.string.common_delete))
+                }
+            },
+            dismissButton = {
+                AppDialogDismissButton(onClick = { pendingDeletePreset = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PresetParamPill(text: String, monospace: Boolean = false) {
+    Surface(
+        shape = RoundedCornerShape(Radius.sm),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 

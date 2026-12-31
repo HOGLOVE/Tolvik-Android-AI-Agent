@@ -14,24 +14,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mobileagent.R
 import com.mobileagent.model.PersonaEntity
+import com.mobileagent.ui.common.LocalImage
 import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 
@@ -43,11 +54,27 @@ fun AssistantPickerSheet(
     onManage: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AppBottomSheet(onDismiss = onDismiss, maxHeightFraction = 0.65f) {
+    var query by remember { mutableStateOf("") }
+    val trimmedQuery = query.trim().lowercase(java.util.Locale.ROOT)
+    val defaultName = stringResource(R.string.assistant_picker_default)
+    val defaultDesc = stringResource(R.string.assistant_picker_default_desc)
+    val showDefault = trimmedQuery.isEmpty() ||
+        defaultName.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) ||
+        defaultDesc.lowercase(java.util.Locale.ROOT).contains(trimmedQuery)
+    val filteredPersonas = remember(personas, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) personas
+        else personas.filter {
+            it.name.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) ||
+                it.systemPrompt.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) ||
+                it.model.orEmpty().lowercase(java.util.Locale.ROOT).contains(trimmedQuery)
+        }
+    }
+
+    AppBottomSheet(onDismiss = onDismiss, maxHeightFraction = 0.68f) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = Spacing.sm),
+                .padding(bottom = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -58,6 +85,33 @@ fun AssistantPickerSheet(
             TextButton(onClick = onManage) {
                 Text(stringResource(R.string.assistant_picker_manage))
             }
+        }
+
+        if (personas.size >= 5) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.asst_search_hint)) },
+                leadingIcon = {
+                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.mp_search_clear),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(Radius.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = Spacing.sm)
+            )
         }
 
         HorizontalDivider(
@@ -71,17 +125,20 @@ fun AssistantPickerSheet(
                 .weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            item(key = "default_assistant") {
-                val isDefault = activeId < 0
-                AssistantRow(
-                    name = stringResource(R.string.assistant_picker_default),
-                    subtitle = stringResource(R.string.assistant_picker_default_desc),
-                    selected = isDefault,
-                    onClick = { if (isDefault) onDismiss() else onSelect(-1L) }
-                )
+            if (showDefault) {
+                item(key = "default_assistant") {
+                    val isDefault = activeId < 0
+                    AssistantRow(
+                        name = defaultName,
+                        subtitle = defaultDesc,
+                        avatarPath = null,
+                        selected = isDefault,
+                        onClick = { if (isDefault) onDismiss() else onSelect(-1L) }
+                    )
+                }
             }
 
-            items(personas, key = { it.id }) { persona ->
+            items(filteredPersonas, key = { it.id }) { persona ->
                 val selected = persona.id == activeId
                 val modelOverride = persona.model?.takeIf { it.isNotBlank() }
                 val promptPreview = remember(persona.systemPrompt) {
@@ -98,9 +155,38 @@ fun AssistantPickerSheet(
                 AssistantRow(
                     name = persona.name,
                     subtitle = subtitle,
+                    avatarPath = persona.avatarPath,
                     selected = selected,
                     onClick = { if (selected) onDismiss() else onSelect(persona.id) }
                 )
+            }
+
+            if (!showDefault && filteredPersonas.isEmpty()) {
+                item(key = "__no_match__") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.lg),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Icon(
+                            Icons.Default.SearchOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.asst_search_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        FilledTonalButton(onClick = { query = "" }) {
+                            Text(stringResource(R.string.mp_clear_search))
+                        }
+                    }
+                }
             }
         }
     }
@@ -110,6 +196,7 @@ fun AssistantPickerSheet(
 private fun AssistantRow(
     name: String,
     subtitle: String?,
+    avatarPath: String?,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -141,16 +228,25 @@ private fun AssistantRow(
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Psychology,
-                        contentDescription = null,
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (!avatarPath.isNullOrBlank()) {
+                        LocalImage(
+                            path = avatarPath,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Psychology,
+                            contentDescription = null,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
             Column(

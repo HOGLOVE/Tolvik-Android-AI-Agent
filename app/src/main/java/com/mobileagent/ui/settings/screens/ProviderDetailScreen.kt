@@ -71,6 +71,14 @@ import com.mobileagent.ui.settings.V2Group
 import com.mobileagent.ui.settings.stripLineBreaks
 import com.mobileagent.ui.settings.V2SwitchRow
 import com.mobileagent.ui.theme.Spacing
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import com.mobileagent.ui.theme.LocalSemanticColors
+import com.mobileagent.ui.theme.Radius
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextOverflow
 import com.mobileagent.ui.common.ResponsiveContentFrame
@@ -294,6 +302,7 @@ fun ProviderDetailScreen(
                     }
                     2 -> AdvancedTab(
                         enabled = config?.enabled ?: true,
+                        mainBaseUrl = baseUrlDraft.ifBlank { preset.baseUrl },
                         replayReasoning = config?.replayReasoning ?: false,
                         apiPath = apiPathDraft,
                         extraHeaders = extraHeadersDraft,
@@ -384,7 +393,7 @@ private fun ConfigTab(
                     supportingText = if (hasInvalidApiKeyChars(apiKey)) {
                         {
                             Text(
-                                "API Key 包含非 ASCII 字符（如中文或全角标点），请检查是否多复制了说明文字",
+                                stringResource(R.string.prov_api_key_non_ascii_hint),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
@@ -440,6 +449,18 @@ private fun ConfigTab(
     }
 }
 
+internal enum class FetchedModelFilter { ALL, REASONING, VISION }
+
+internal fun matchesModelCategory(modelId: String, filter: FetchedModelFilter): Boolean {
+    if (filter == FetchedModelFilter.ALL) return true
+    val lower = modelId.lowercase()
+    return when (filter) {
+        FetchedModelFilter.ALL -> true
+        FetchedModelFilter.REASONING -> listOf("reason", "r1", "o1", "o3", "o4", "thinking", "qwq", "pro").any { it in lower }
+        FetchedModelFilter.VISION -> listOf("vision", "vl", "image", "video", "veo", "wan", "sora", "kling", "flux", "dall", "gemini", "gpt-4", "claude").any { it in lower }
+    }
+}
+
 @Composable
 internal fun ProviderModelsTab(
     currentModel: String,
@@ -460,34 +481,183 @@ internal fun ProviderModelsTab(
     canFetchModels: Boolean = true,
     canTestConnection: Boolean = true
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    var searchQuery by remember { mutableStateOf("") }
+    var activeFilter by remember { mutableStateOf(FetchedModelFilter.ALL) }
+
+    // 顶部聚焦：当前默认模型 + 连通性测试 + 双列拉取/手动添加，避免窄屏三按钮文字折行
+    Surface(
+        color = scheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Radius.md),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.prov_current_model_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = currentModel.ifBlank { stringResource(R.string.prov_no_models) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (currentModel.isNotBlank()) scheme.primary else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                // 连通性测试走真实 chat 请求（max_tokens=1）：比拉取模型多验 apiPath 与模型名
+                Button(
+                    onClick = onTestConnection,
+                    enabled = canTestConnection && testState !is ModelTestResult.Testing
+                ) {
+                    Text(
+                        text = if (testState is ModelTestResult.Testing) {
+                            stringResource(R.string.prov_testing)
+                        } else {
+                            stringResource(R.string.prov_test_connection)
+                        },
+                        maxLines = 1
+                    )
+                }
+            }
+
+            when (val t = testState) {
+                is ModelTestResult.Ok -> Surface(
+                    color = semantic.successContainer,
+                    contentColor = semantic.success,
+                    shape = RoundedCornerShape(Radius.sm),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.prov_test_ok, t.latencyMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                is ModelTestResult.Failed -> Surface(
+                    color = scheme.errorContainer,
+                    contentColor = scheme.error,
+                    shape = RoundedCornerShape(Radius.sm),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = t.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                else -> {}
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onFetchModels,
+                    enabled = !fetchingModels && canFetchModels,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (fetchingModels) stringResource(R.string.prov_fetching)
+                        else stringResource(R.string.prov_fetch_models),
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onShowAdd,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.prov_manual_add), maxLines = 1)
+                }
+            }
+
+            fetchError?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error)
+            }
+        }
+    }
+
     V2Group(title = stringResource(R.string.prov_saved_models)) {
         if (savedModels.isEmpty()) {
             Text(
                 text = stringResource(R.string.prov_no_models),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)
             )
         } else {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 savedModels.forEach { name ->
                     val current = name == currentModel
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onSelectModel(name) },
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        color = if (current) scheme.primaryContainer else scheme.surface,
+                        shape = RoundedCornerShape(Radius.md),
+                        border = BorderStroke(1.dp, if (current) scheme.primary else scheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(Radius.md))
+                            .clickable { onSelectModel(name) }
                     ) {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace,
-                            color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (current) {
-                            Text(stringResource(R.string.workspace_picker_current), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        IconButton(onClick = { onRemoveModel(name) }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.prov_remove), tint = MaterialTheme.colorScheme.error)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = Spacing.md, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (current) scheme.onPrimaryContainer else scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (current) {
+                                Surface(
+                                    color = scheme.primary,
+                                    contentColor = scheme.onPrimary,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.workspace_picker_current),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onRemoveModel(name) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.prov_remove),
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -495,65 +665,95 @@ internal fun ProviderModelsTab(
         }
     }
 
-    // 三按钮等宽铺满可用宽度：Row 撑满 + 每个按钮 weight(1f)，按钮间保留 8.dp，
-    // 视觉上从左边缘对齐到右边缘，避免按内容宽度挤在中间导致重心不稳。
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilledTonalButton(
-            onClick = onFetchModels,
-            enabled = !fetchingModels && canFetchModels,
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(if (fetchingModels) stringResource(R.string.prov_fetching) else stringResource(R.string.prov_fetch_models))
-        }
-        // 连通性测试走真实 chat 请求（max_tokens=1）：比拉取模型多验 apiPath 与模型名
-        FilledTonalButton(
-            onClick = onTestConnection,
-            enabled = canTestConnection && testState !is ModelTestResult.Testing,
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(if (testState is ModelTestResult.Testing) stringResource(R.string.prov_testing) else stringResource(R.string.prov_test_connection))
-        }
-        FilledTonalButton(onClick = onShowAdd, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.prov_manual_add)) }
-    }
-    fetchError?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    }
-    when (val t = testState) {
-        is ModelTestResult.Ok -> Text(
-            text = stringResource(R.string.prov_test_ok, t.latencyMs),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        is ModelTestResult.Failed -> Text(
-            text = t.message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error
-        )
-        else -> {}
-    }
-
     if (fetchedModels.isNotEmpty()) {
-        V2Group(title = stringResource(R.string.prov_fetched_count, fetchedModels.size, selected.size)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
-                    items(items = fetchedModels, key = { it }) { name ->
-                        val checked = name in selected
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { onToggleSelected(name) },
-                            verticalAlignment = Alignment.CenterVertically
+        val savedSet = remember(savedModels) { savedModels.toSet() }
+        val filteredFetched = remember(fetchedModels, searchQuery, activeFilter) {
+            val q = searchQuery.trim().lowercase()
+            fetchedModels.filter { name ->
+                (q.isEmpty() || name.lowercase().contains(q)) && matchesModelCategory(name, activeFilter)
+            }
+        }
+        V2Group(title = stringResource(R.string.prov_fetched_count, filteredFetched.size, selected.size)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.prov_search_models_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        FetchedModelFilter.ALL to stringResource(R.string.prov_filter_all),
+                        FetchedModelFilter.REASONING to stringResource(R.string.prov_filter_reasoning),
+                        FetchedModelFilter.VISION to stringResource(R.string.prov_filter_vision)
+                    ).forEach { (filter, label) ->
+                        val active = activeFilter == filter
+                        Surface(
+                            color = if (active) scheme.primaryContainer else scheme.surfaceVariant,
+                            contentColor = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { activeFilter = filter }
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = { onToggleSelected(name) })
-                            Text(name, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }
-                FilledTonalButton(
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                    items(items = filteredFetched, key = { it }) { name ->
+                        val checked = name in selected
+                        val alreadySaved = name in savedSet
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(Radius.sm))
+                                .clickable { onToggleSelected(name) }
+                                .padding(end = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = { onToggleSelected(name) })
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (alreadySaved) {
+                                Surface(
+                                    color = scheme.surfaceVariant,
+                                    contentColor = scheme.onSurfaceVariant,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.prov_saved_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(
                     onClick = onSaveModels,
-                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm)
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.prov_save_selected, selected.size))
                 }
@@ -567,9 +767,54 @@ internal fun ProviderModelsTab(
  * 每张卡片 = 标题 + 说明 + 表单项，卡片之间留 Spacing.md；卡片本身用统一的
  * surfaceContainerLow 配色与 Spacing.lg 内边距，比原先挤在一起的裸文本框更舒展。
  */
+internal data class CustomHeaderAnalysis(
+    val validCount: Int,
+    val invalidLineNumbers: List<Int>
+)
+
+internal fun analyzeCustomHeaders(raw: String): CustomHeaderAnalysis {
+    var valid = 0
+    val invalid = mutableListOf<Int>()
+    raw.lines().forEachIndexed { idx, line ->
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return@forEachIndexed
+        val colon = trimmed.indexOf(':')
+        if (colon <= 0 || trimmed.substring(0, colon).isBlank()) {
+            invalid += (idx + 1)
+        } else {
+            valid += 1
+        }
+    }
+    return CustomHeaderAnalysis(validCount = valid, invalidLineNumbers = invalid)
+}
+
+internal fun resolveVisualPreviewUrl(baseUrl: String, path: String, defaultPath: String): String {
+    val cleanBase = baseUrl.trim().trimEnd('/')
+    val effectivePath = path.trim().ifBlank { defaultPath }
+    if (effectivePath.startsWith("http://", ignoreCase = true) || effectivePath.startsWith("https://", ignoreCase = true)) {
+        return effectivePath
+    }
+    val normalizedPath = if (effectivePath.startsWith("/")) effectivePath else "/$effectivePath"
+    return if (cleanBase.isBlank()) normalizedPath else "$cleanBase$normalizedPath"
+}
+
+internal fun resolveVideoResultPreviewUrl(
+    baseUrl: String,
+    videoApiPath: String,
+    videoResultPath: String
+): String {
+    val trimmedResult = videoResultPath.trim()
+    if (trimmedResult.isNotEmpty()) {
+        return resolveVisualPreviewUrl(baseUrl, trimmedResult, "/async-result/{id}")
+    }
+    val submitUrl = resolveVisualPreviewUrl(baseUrl, videoApiPath, "/videos/generations").trimEnd('/')
+    return "$submitUrl/{id}"
+}
+
 @Composable
 private fun AdvancedTab(
     enabled: Boolean,
+    mainBaseUrl: String,
     replayReasoning: Boolean,
     apiPath: String,
     extraHeaders: String,
@@ -590,6 +835,21 @@ private fun AdvancedTab(
     onVideoApiPathChange: (String) -> Unit,
     onVideoResultPathChange: (String) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val effectiveImageBase = imageBaseUrl.ifBlank { mainBaseUrl }
+    val effectiveVideoBase = videoBaseUrl.ifBlank { mainBaseUrl }
+    val imagePreview = remember(effectiveImageBase, imageApiPath) {
+        resolveVisualPreviewUrl(effectiveImageBase, imageApiPath, "/images/generations")
+    }
+    val videoSubmitPreview = remember(effectiveVideoBase, videoApiPath) {
+        resolveVisualPreviewUrl(effectiveVideoBase, videoApiPath, "/videos/generations")
+    }
+    val videoPollPreview = remember(effectiveVideoBase, videoApiPath, videoResultPath) {
+        resolveVideoResultPreviewUrl(effectiveVideoBase, videoApiPath, videoResultPath)
+    }
+    val headerAnalysis = remember(extraHeaders) { analyzeCustomHeaders(extraHeaders) }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -630,62 +890,140 @@ private fun AdvancedTab(
             note = stringResource(R.string.prov_visual_endpoints_hint)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
-                OutlinedTextField(
-                    value = imageBaseUrl,
-                    onValueChange = { onImageBaseUrlChange(stripLineBreaks(it)) },
-                    label = { Text(stringResource(R.string.prov_image_base_url)) },
-                    placeholder = { Text(stringResource(R.string.prov_reuse_main_base_url)) },
-                    singleLine = false,
-                    minLines = 1,
-                    maxLines = 3,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    supportingText = if (needsUrlSchemeHint(imageBaseUrl)) {
-                        { Text(stringResource(R.string.prov_url_scheme_hint)) }
-                    } else null,
+                // 生图端点子卡
+                Surface(
+                    color = scheme.surface,
+                    shape = RoundedCornerShape(Radius.md),
+                    border = BorderStroke(1.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = imageApiPath,
-                    onValueChange = { onImageApiPathChange(stripLineBreaks(it)) },
-                    label = { Text(stringResource(R.string.prov_image_api_path)) },
-                    placeholder = { Text("/images/generations") },
-                    singleLine = true,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.prov_image_section_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (imageBaseUrl.isNotBlank() || imageApiPath.isNotBlank()) {
+                                TextButton(onClick = {
+                                    onImageBaseUrlChange("")
+                                    onImageApiPathChange("")
+                                }) {
+                                    Text(stringResource(R.string.prov_visual_reset_default))
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = imageBaseUrl,
+                            onValueChange = { onImageBaseUrlChange(stripLineBreaks(it)) },
+                            label = { Text(stringResource(R.string.prov_image_base_url)) },
+                            placeholder = { Text(stringResource(R.string.prov_reuse_main_base_url)) },
+                            singleLine = false,
+                            minLines = 1,
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                            supportingText = if (needsUrlSchemeHint(imageBaseUrl)) {
+                                { Text(stringResource(R.string.prov_url_scheme_hint)) }
+                            } else null,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = imageApiPath,
+                            onValueChange = { onImageApiPathChange(stripLineBreaks(it)) },
+                            label = { Text(stringResource(R.string.prov_image_api_path)) },
+                            placeholder = { Text("/images/generations") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        VisualEndpointPreviewBox(
+                            label = stringResource(R.string.prov_visual_preview_submit),
+                            url = imagePreview
+                        )
+                    }
+                }
+
+                // 生视频端点子卡
+                Surface(
+                    color = scheme.surface,
+                    shape = RoundedCornerShape(Radius.md),
+                    border = BorderStroke(1.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = videoBaseUrl,
-                    onValueChange = { onVideoBaseUrlChange(stripLineBreaks(it)) },
-                    label = { Text(stringResource(R.string.prov_video_base_url)) },
-                    placeholder = { Text(stringResource(R.string.prov_reuse_main_base_url)) },
-                    singleLine = false,
-                    minLines = 1,
-                    maxLines = 3,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    supportingText = if (needsUrlSchemeHint(videoBaseUrl)) {
-                        { Text(stringResource(R.string.prov_url_scheme_hint)) }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = videoApiPath,
-                    onValueChange = { onVideoApiPathChange(stripLineBreaks(it)) },
-                    label = { Text(stringResource(R.string.prov_video_api_path)) },
-                    placeholder = { Text("/videos/generations") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = videoResultPath,
-                    onValueChange = { onVideoResultPathChange(stripLineBreaks(it)) },
-                    label = { Text(stringResource(R.string.prov_video_result_path)) },
-                    placeholder = { Text("/async-result/{id}") },
-                    supportingText = { Text(stringResource(R.string.prov_video_result_path_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.prov_video_section_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (videoBaseUrl.isNotBlank() || videoApiPath.isNotBlank() || videoResultPath.isNotBlank()) {
+                                TextButton(onClick = {
+                                    onVideoBaseUrlChange("")
+                                    onVideoApiPathChange("")
+                                    onVideoResultPathChange("")
+                                }) {
+                                    Text(stringResource(R.string.prov_visual_reset_default))
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = videoBaseUrl,
+                            onValueChange = { onVideoBaseUrlChange(stripLineBreaks(it)) },
+                            label = { Text(stringResource(R.string.prov_video_base_url)) },
+                            placeholder = { Text(stringResource(R.string.prov_reuse_main_base_url)) },
+                            singleLine = false,
+                            minLines = 1,
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                            supportingText = if (needsUrlSchemeHint(videoBaseUrl)) {
+                                { Text(stringResource(R.string.prov_url_scheme_hint)) }
+                            } else null,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = videoApiPath,
+                            onValueChange = { onVideoApiPathChange(stripLineBreaks(it)) },
+                            label = { Text(stringResource(R.string.prov_video_api_path)) },
+                            placeholder = { Text("/videos/generations") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = videoResultPath,
+                            onValueChange = { onVideoResultPathChange(stripLineBreaks(it)) },
+                            label = { Text(stringResource(R.string.prov_video_result_path)) },
+                            placeholder = { Text("/async-result/{id}") },
+                            supportingText = { Text(stringResource(R.string.prov_video_result_path_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        VisualEndpointPreviewBox(
+                            label = stringResource(R.string.prov_visual_preview_submit),
+                            url = videoSubmitPreview
+                        )
+                        VisualEndpointPreviewBox(
+                            label = stringResource(R.string.prov_visual_preview_poll),
+                            url = videoPollPreview
+                        )
+                    }
+                }
             }
         }
 
@@ -693,14 +1031,56 @@ private fun AdvancedTab(
             title = stringResource(R.string.prov_custom_headers),
             note = stringResource(R.string.prov_custom_headers_hint)
         ) {
-            OutlinedTextField(
-                value = extraHeaders,
-                onValueChange = onExtraHeadersChange,
-                placeholder = { Text("Key: Value") },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).heightIn(min = 120.dp),
-                minLines = 4,
-                maxLines = 10
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                OutlinedTextField(
+                    value = extraHeaders,
+                    onValueChange = onExtraHeadersChange,
+                    placeholder = { Text("Key: Value") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    minLines = 4,
+                    maxLines = 10
+                )
+                if (headerAnalysis.validCount > 0 || headerAnalysis.invalidLineNumbers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (headerAnalysis.validCount > 0) {
+                            Surface(
+                                color = semantic.successContainer,
+                                contentColor = semantic.success,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.prov_headers_valid_count, headerAnalysis.validCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (headerAnalysis.invalidLineNumbers.isNotEmpty()) {
+                            Surface(
+                                color = scheme.errorContainer,
+                                contentColor = scheme.error,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.prov_headers_invalid_lines,
+                                        headerAnalysis.invalidLineNumbers.joinToString(", ")
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 允许明文 HTTP 的主机：白名单卡保留原卡片与读写逻辑，这里只负责摆放。
@@ -709,6 +1089,33 @@ private fun AdvancedTab(
                 providerId = providerId,
                 providerName = providerName,
                 embedded = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun VisualEndpointPreviewBox(label: String, url: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        color = scheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Radius.sm),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant
+            )
+            Text(
+                text = url,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = scheme.onSurface
             )
         }
     }

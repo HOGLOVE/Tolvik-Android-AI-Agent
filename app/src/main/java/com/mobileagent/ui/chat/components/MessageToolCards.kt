@@ -72,6 +72,11 @@ import com.mobileagent.ui.chat.ToolBlock
 import com.mobileagent.ui.common.LocalImage
 import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import com.mobileagent.ui.theme.LocalSemanticColors
 import com.mobileagent.net.NativeToolAction
 import com.mobileagent.net.NativeToolProgress
 import com.mobileagent.net.NativeToolProgressPhase
@@ -583,72 +588,126 @@ internal fun ToolBlockSection(
                 modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xs)
             )
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        val scheme = MaterialTheme.colorScheme
+        val semantic = LocalSemanticColors.current
+        val clipboard = LocalClipboardManager.current
+        var onlyFailed by remember(blockKey) { mutableStateOf(false) }
+        val accentColor = when {
+            phase == RunFoldPhase.RUNNING -> scheme.primary
+            failedCount > 0 -> scheme.error
+            else -> semantic.success
+        }
+        val (pillBg, pillFg, pillText) = when {
+            phase == RunFoldPhase.RUNNING -> Triple(
+                scheme.primaryContainer,
+                scheme.primary,
+                stringResource(R.string.runfold_badge_running)
+            )
+            failedCount > 0 -> Triple(
+                scheme.errorContainer,
+                scheme.error,
+                stringResource(R.string.runfold_badge_failed, failedCount)
+            )
+            else -> Triple(
+                semantic.successContainer,
+                semantic.success,
+                stringResource(R.string.runfold_badge_done)
+            )
+        }
+
+        Surface(
+            color = scheme.surfaceContainerLow,
+            shape = RoundedCornerShape(Radius.md),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.32f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(Radius.sm))
+                .clip(RoundedCornerShape(Radius.md))
                 .clickable(role = Role.Button) {
                     userChoice = !showDetail
                 }
-                .padding(vertical = Spacing.xs)
         ) {
-            // 前导图标表示块状态（执行中/已结束），右侧箭头表示用户是否展开
-            Icon(
-                imageVector = when {
-                    phase == RunFoldPhase.RUNNING -> Icons.Default.Build
-                    failedCount > 0 -> Icons.Default.ErrorOutline
-                    else -> Icons.Default.Check
-                },
-                contentDescription = null,
-                tint = when {
-                    phase == RunFoldPhase.RUNNING -> MaterialTheme.colorScheme.primary
-                    failedCount > 0 -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (phase == RunFoldPhase.RUNNING) {
-                CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
-                // 运行秒表：数字每秒自增，证明任务没卡死（长时间 sleep/编译时唯一的变化点）
-                RunningElapsedTicker(active = rawRunning)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp)
+                ) {
+                    if (phase == RunFoldPhase.RUNNING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            strokeWidth = 2.dp,
+                            color = accentColor
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (failedCount > 0) Icons.Default.ErrorOutline else Icons.Default.Check,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (phase == RunFoldPhase.RUNNING) {
+                        // 运行秒表：数字每秒自增，证明任务没卡死（长时间 sleep/编译时唯一的变化点）
+                        RunningElapsedTicker(active = rawRunning)
+                    }
+                    Surface(
+                        color = pillBg,
+                        contentColor = pillFg,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = pillText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (showDetail) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                        contentDescription = stringResource(
+                            if (showDetail) R.string.runfold_collapse_cd else R.string.runfold_expand_cd
+                        ),
+                        tint = scheme.outline,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                // 副行：仅运行态存在，原地刷新「已 N 步 · 工具 K 次 · 成败」，换步骤只改这一行
+                if (!subLine.isNullOrBlank()) {
+                    Text(
+                        text = subLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(start = 21.dp)
+                    )
+                }
             }
-            Icon(
-                imageVector = if (showDetail) {
-                    Icons.Default.KeyboardArrowUp
-                } else {
-                    Icons.Default.KeyboardArrowDown
-                },
-                contentDescription = stringResource(
-                    if (showDetail) R.string.runfold_collapse_cd else R.string.runfold_expand_cd
-                ),
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        // 副行：仅运行态存在，原地刷新「已 N 步 · 工具 K 次 · 成败」，换步骤只改这一行
-        if (!subLine.isNullOrBlank()) {
-            Text(
-                text = subLine,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, bottom = Spacing.xs)
-            )
         }
         AnimatedVisibility(visible = showDetail) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.xs)
+            ) {
                 if (block.hasInnerNarration) {
                     // 明细里夹着叙述：逐轮展开，保持「叙述 → 步骤」的先后
                     block.rounds.forEachIndexed { index, round ->
@@ -668,8 +727,63 @@ internal fun ToolBlockSection(
                         }
                     }
                     if (block.calls.isNotEmpty()) {
+                        if (failedCount > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Surface(
+                                        color = if (!onlyFailed) scheme.primaryContainer else scheme.surfaceVariant,
+                                        contentColor = if (!onlyFailed) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                        shape = RoundedCornerShape(Radius.sm),
+                                        modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).clickable { onlyFailed = false }
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.runfold_filter_all, block.calls.size),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (onlyFailed) scheme.errorContainer else scheme.surfaceVariant,
+                                        contentColor = if (onlyFailed) scheme.error else scheme.onSurfaceVariant,
+                                        shape = RoundedCornerShape(Radius.sm),
+                                        modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).clickable { onlyFailed = true }
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.runfold_filter_failed, failedCount),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    val failedText = block.calls
+                                        .filter { !it.ok }
+                                        .joinToString("\n\n") { call ->
+                                            "[${call.name}] ${call.argsJson.take(240)}\n${call.resultText.take(600)}"
+                                        }
+                                    if (failedText.isNotBlank()) {
+                                        clipboard.setText(AnnotatedString(failedText))
+                                    }
+                                }) {
+                                    Text(
+                                        text = stringResource(R.string.runfold_copy_errors),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.error
+                                    )
+                                }
+                            }
+                        }
+                        val displayedCalls = if (onlyFailed && failedCount > 0) {
+                            block.calls.filter { !it.ok }
+                        } else {
+                            block.calls
+                        }
                         ToolActivityContent(
-                            calls = block.calls,
+                            calls = displayedCalls,
                             images = block.images,
                             runningTool = if (rawRunning) runningTool else null
                         )

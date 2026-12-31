@@ -464,7 +464,7 @@ class AgentRunner(
             // 每日/会话/费用上限 → 子任务硬停信号 → 团队原子预留，三段顺序与抽出前一致。
             // 位置仍在「创建本轮 assistant 气泡」之前：超限时不该先插一条永远显示「…」的
             // streaming 消息再把它弃掉。
-            val gate = enterBudgetGate(
+            val gate = budgetGateStage.enter(
                 roundBudgetGate = roundBudgetGate,
                 settings = settings,
                 sessionId = sessionId,
@@ -712,7 +712,7 @@ class AgentRunner(
             // 工具执行与防空转评估（WP-2.1 从 run 提取）：工具执行 → 防空转三件套评估 →
             // checkpoint 周期落库 → 强停/提醒/硬停判定，全部在 runToolStage 内完成；
             // 两处跳转按返回值在这里执行，位置与抽出前逐行一致。
-            val toolStage = runToolStage(
+            val toolStage = agentToolStage.execute(
                 settings = settings,
                 outcome = outcome,
                 assistantMessageId = assistantMessageId,
@@ -861,317 +861,6 @@ class AgentRunner(
                 BudgetStopSignal.BREAK
             }
         }
-    }
-
-    /** 工具执行与防空转评估阶段的跳转信号（WP-2.1 从 [run] 提取）。 */
-    private enum class ToolStageSignal {
-        /** 本轮工具处理完毕，进入下一轮。 */
-        CONTINUE,
-
-        /** 工具阶段抛出非取消失败：已落日志并发出 Error 事件，调用方应结束整个 run。 */
-        END_FLOW,
-
-        /** 防空转硬停：提示已落库，调用方应退出轮次循环。 */
-        BREAK
-    }
-
-    /** [runToolStage] 的产出：三个被原地改写的计数器回写值 + 跳转信号。 */
-    private class ToolStageOutcome(
-        val toolCallCounter: Int,
-        val lastCheckpointCallCount: Int,
-        val lastAssistantMessageId: Long,
-        val signal: ToolStageSignal
-    )
-
-    /**
-     * 工具执行与防空转评估阶段（WP-2.1 从 [run] 提取）。逐行搬自原 for 循环内
-     * `try { executeToolCalls }` 到 `when (wrapUpStage.loopGuard(...))` 的整段：
-     * 工具执行 → 防空转三件套评估 → checkpoint 周期落库 → 强停/提醒/硬停判定。
-     *
-     * 两处跳转改由返回值表达（原 `return@flow` → [ToolStageSignal.END_FLOW]，
-     * 原 `break` → [ToolStageSignal.BREAK]），调用方按返回值执行跳转；
-     * 副作用顺序、日志文案、落库条件与抽出前逐行一致，本方法体内不含任何跳转。
-     */
-    private suspend fun runToolStage(
-        settings: AppSettings,
-        outcome: RoundOutcome,
-        assistantMessageId: Long,
-        sessionId: Long,
-        runScope: RunScope,
-        wireHistory: MutableList<HistoryItem>,
-        sessionApproved: MutableSet<String>,
-        autoDenyConfirmation: Boolean,
-        readKeys: ReadCache,
-        injectedKeys: MutableSet<String>,
-        userText: String,
-        systemPromptChars: Int,
-        activeLazyGroups: Set<String> = emptySet(),
-        replayReasoning: Boolean,
-        round: Int,
-        toolCallCounter: Int,
-        lastCheckpointCallCount: Int,
-        lastAssistantMessageId: Long,
-        runAttachments: MutableList<Attachment>,
-        taskState: TaskStateEntity?,
-        taskStateDao: com.mobileagent.data.db.TaskStateDao?,
-        checkpointCollector: TaskCheckpointCollector?,
-        loopDetector: LoopDetector,
-        progressTracker: ProgressTracker,
-        wrapUpStage: WrapUpStage,
-        /** 路径触发规则（1.23.107）：由 [run] 透传，见其参数说明。 */
-        pathRules: List<PathRuleDecorator.PathRule>,
-        /** 工具执行期心跳（1.23.115）：透传自 [run]，见其参数说明。 */
-        onToolHeartbeat: () -> Unit = {},
-        onActivateLazyGroups: (Set<String>) -> Unit = {},
-        onRefreshToolSchemas: () -> Unit = {},
-        emit: suspend (AgentEvent) -> Unit
-    ): ToolStageOutcome {
-        // 局部可变量：与原 run() 里被 onToolResult / 周期落库改写的同名 var 一一对应。
-        // runAttachments 与 wireHistory 是原地修改，无需回写。
-        var toolCalls = toolCallCounter
-        var checkpointCalls = lastCheckpointCallCount
-        var lastMessageId = lastAssistantMessageId
-        val succeededFingerprints = mutableListOf<String>()
-
-        try {
-            // 装饰器链（1.23.107）：规则为空时保持空链，`decorateSafely` 直接返回原结果，
-            // 行为与未接入前逐字一致。链的构造放在这里而非 Runner 字段：规则是本次 run 的
-            // 入参，run 结束即弃，不跨 run 复用（避免上一轮禁用的技能规则继续生效）。
-            val decorators: List<ToolResultDecorator> = if (pathRules.isEmpty()) {
-                emptyList()
-            } else {
-                listOf(PathRuleDecorator { pathRules })
-            }
-            toolExecutionEngine.executeToolCalls(
-                settings = settings,
-                outcome = outcome,
-                assistantMessageId = assistantMessageId,
-                sessionId = sessionId,
-                runScope = runScope,
-                wireHistory = wireHistory,
-                sessionApproved = sessionApproved,
-                autoDenyConfirmation = autoDenyConfirmation,
-                readCache = readKeys,
-                emit = { emit(it) },
-                taskUserText = userText,
-                systemPromptChars = systemPromptChars,
-                replayReasoning = replayReasoning,
-                decorators = decorators,
-                injectedKeys = injectedKeys,
-                onToolHeartbeat = onToolHeartbeat,
-                activeLazyGroups = activeLazyGroups,
-                onActivateLazyGroups = onActivateLazyGroups,
-                onToolResult = { name, args, ok, result, attachments ->
-                    toolCalls++
-                    if (ok) succeededFingerprints += "$name#${args.hashCode()}"
-                    loopDetector.onCall(name, args, result, ok)
-                    checkpointCollector?.record(name, args, ok, result)
-                    val calledGroup = ToolSchemaGroups.groupOf(name)
-                    if (calledGroup in ToolSchemaGroups.LAZY_GROUPS) {
-                        onActivateLazyGroups(setOf(calledGroup))
-                    } else if (ok && (name == "install_plugin" || name == "plugin" || name == "mcp_manage")) {
-                        onRefreshToolSchemas()
-                    }
-                    for (a in attachments) {
-                        if (runAttachments.none { it.path == a.path }) {
-                            runAttachments.add(a)
-                        }
-                    }
-                }
-            )
-            // 本轮工具产出了新附件时，立即同步到当前助手消息，避免等待下一轮总结时取消/失败导致媒体丢失
-            if (runAttachments.isNotEmpty()) {
-                messageDao.findById(assistantMessageId)?.let { cur ->
-                    val encoded = encodeAttachments(runAttachments)
-                    if (cur.attachmentsJson != encoded) {
-                        messageDao.update(cur.copy(attachmentsJson = encoded))
-                    }
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // 工具阶段此前裸奔：这里的异常会绕过请求层的 humanize 转换直冲 UI，
-            // message 为 null 时只剩一句「运行失败」。与请求层同款收尾：
-            // 落日志 + 人话错误事件后结束本轮（助手消息已成文 STATUS_OK，不再覆写）。
-            AppLog.error("agent", "工具执行阶段异常：${humanizeError(e)}", e)
-            emit(AgentEvent.Error(humanizeError(e)))
-            return ToolStageOutcome(toolCalls, checkpointCalls, lastMessageId, ToolStageSignal.END_FLOW)
-        }
-        // ---- 防空转三件套评估（RC5，每轮工具执行完一次）----
-        progressTracker.onRoundEnd(round, succeededFingerprints)
-        // 防空转 checkpoint 周期落库（WP-2.1 阶段 I）：抽到 syncCheckpointIfDue，
-        // due 时它返回写回后的 toolCallCounter；循环外 lastCheckpointCallCount 由此承接。
-        checkpointCalls = syncCheckpointIfDue(
-            taskState = taskState,
-            checkpointCollector = checkpointCollector,
-            taskStateDao = taskStateDao,
-            toolCallCounter = toolCalls,
-            lastCheckpointCallCount = checkpointCalls,
-            wrapUpStage = wrapUpStage,
-            round = round
-        )
-        val stall = progressTracker.stallRounds(round)
-        val loopSignal = loopDetector.evaluate(readOnlyNames = READ_ONLY_TOOL_NAMES)
-        // 防空转判定同样在 WrapUpStage 内（1.23.50 抽出）：强停宽限轮 / 硬停 / 提醒
-        // 的去重状态是阶段对象内部状态，这里只按结论落库、写日志。
-        when (val guard = wrapUpStage.loopGuard(outcome.toolCalls.size, stall, loopSignal)) {
-            WrapUpStage.LoopGuard.None -> Unit
-            is WrapUpStage.LoopGuard.GraceRound -> {
-                AppLog.info("agent", "防空转强停：${loopDetector.describeStall()}")
-                wireHistory.add(guard.notice)
-            }
-            is WrapUpStage.LoopGuard.Nudge -> {
-                AppLog.info("agent", "防空转提醒：连续 $stall 轮无进展")
-                wireHistory.add(guard.notice)
-            }
-            WrapUpStage.LoopGuard.HardStop -> {
-                // 宽限轮已过，模型仍在调工具：强制收束（RC5）。
-                // 存 checkpoint、任务标 FAILED、插入用户可见提示后退出循环。
-                checkpointCollector?.let { collector ->
-                    val state = taskState
-                    if (taskStateDao != null && state != null) {
-                        val cp = collector.snapshot(round, clock())
-                        // 字段级定向 UPDATE（1.24.6）：原整行 update(taskState.copy(...)) 会用 run 开头的
-                        // 旧快照覆盖模型轮内写进库的 planJson。
-                        taskStateDao.finishWithCheckpoint(state.id, TASK_FAILED, cp.encode(), clock())
-                    }
-                }
-                val forcedMessageId = messageDao.insert(
-                    MessageEntity(
-                        sessionId = sessionId,
-                        role = ROLE_ASSISTANT,
-                        content = FORCE_STOP_NOTICE,
-                        toolCallsJson = null,
-                        toolCallId = null,
-                        name = null,
-                        model = settings.model,
-                        status = STATUS_OK,
-                        createdAt = clock()
-                    )
-                )
-                lastMessageId = forcedMessageId
-                AppLog.info("agent", "防空转：宽限轮后仍在重复调用工具，已强制结束本次任务")
-                return ToolStageOutcome(toolCalls, checkpointCalls, lastMessageId, ToolStageSignal.BREAK)
-            }
-        }
-        return ToolStageOutcome(toolCalls, checkpointCalls, lastMessageId, ToolStageSignal.CONTINUE)
-    }
-
-
-    /**
-     * 防空转 checkpoint 周期落库（WP-2.1 阶段 I 从 [run] 提取）。逐行搬自原 for 循环内
-     * `if (taskState != null && ...)` 块，副作用顺序与空安全判断保留；due 时返回写回后的
-     * [toolCallCounter]（原 `lastCheckpointCallCount = toolCallCounter`），否则原样返回
-     * [lastCheckpointCallCount]。方法内无 break/continue/return@flow。
-     */
-    private suspend fun syncCheckpointIfDue(
-        taskState: com.mobileagent.model.TaskStateEntity?,
-        checkpointCollector: TaskCheckpointCollector?,
-        taskStateDao: com.mobileagent.data.db.TaskStateDao?,
-        toolCallCounter: Int,
-        lastCheckpointCallCount: Int,
-        wrapUpStage: WrapUpStage,
-        round: Int
-    ): Int {
-        if (taskState != null && checkpointCollector != null && taskStateDao != null) {
-            val steps = TaskStateBlock.parseSteps(taskState.planJson)
-            checkpointCollector.syncSteps(steps)
-            checkpointCollector.syncNotes(taskState.notes)
-            val due = toolCallCounter - lastCheckpointCallCount >= CHECKPOINT_EVERY_CALLS ||
-                wrapUpStage.forceStopArmed
-            if (due) {
-                val cp = checkpointCollector.snapshot(round, clock())
-                // 字段级定向 UPDATE（1.24.6）：不再整行 update(taskState.copy(...))——那会用
-                // run 开头的旧快照覆盖模型轮内写进库的 planJson / notes，步骤表被打回旧计划。
-                taskStateDao.updateCheckpoint(taskState.id, cp.encode(), clock())
-                return toolCallCounter
-            }
-        }
-        return lastCheckpointCallCount
-    }
-
-    /**
-     * 本轮预算闸门的产出。WP-2.1 从 [run] 提取：
-     * [decision] 是闸门的全部结论；[stopNoticeId] 非 null 表示本轮不发起请求，
-     * 值为停止提示落库后的消息 id（调用方据此更新 lastAssistantMessageId 并 break）。
-     */
-    private data class BudgetGateOutcome(
-        val decision: RoundBudgetGate.Decision,
-        val stopNoticeId: Long?
-    )
-
-    /**
-     * 本轮预算闸门（WP-2.1 从 [run] 提取）。逐行搬自 run() 内 for 循环，
-     * 落库顺序与停止分支顺序不变；原 break 交给调用方根据 [BudgetGateOutcome.stopNoticeId] 决定。
-     */
-    private suspend fun enterBudgetGate(
-        roundBudgetGate: RoundBudgetGate,
-        settings: AppSettings,
-        sessionId: Long,
-        wireHistory: List<HistoryItem>,
-        systemPromptChars: Int,
-        toolSchemaCharsForBudget: Int,
-        budgetPlan: ContextBudgetManager.ContextBudgetPlan,
-        runOutputTokens: Int,
-        wrapUpStage: WrapUpStage,
-        runUsedTokens: Int,
-        runLimits: RunLimits?
-    ): BudgetGateOutcome {
-        val budgetDecision = roundBudgetGate.enter(
-            settings = settings,
-            sessionId = sessionId,
-            inputEstimate = estimateRoundInputTokens(
-                wireHistory,
-                systemPromptChars,
-                toolSchemaCharsForBudget
-            ),
-            modelOutputCeiling = budgetPlan.candidates
-                .mapNotNull { it.resolved.capabilities.maxOutputTokens?.takeIf { v -> v > 0 } }
-                .minOrNull(),
-            consumedOutputTokens = runOutputTokens,
-            wrapUpInjected = wrapUpStage.outputWrapUpInjected
-        )
-        // 80% 提示先落库：它与子任务停止不是互斥关系，与抽出前的落库顺序一致。
-        budgetDecision.warningNotice?.let { notice ->
-            messageDao.insert(
-                MessageEntity(
-                    sessionId = sessionId,
-                    role = ROLE_ASSISTANT,
-                    content = notice,
-                    toolCallsJson = null,
-                    toolCallId = null,
-                    name = null,
-                    model = settings.model,
-                    status = STATUS_OK,
-                    createdAt = clock()
-                )
-            )
-        }
-        val budgetStopNotice = budgetDecision.stopNotice
-        if (budgetStopNotice != null) {
-            val noticeId = messageDao.insert(
-                MessageEntity(
-                    sessionId = sessionId,
-                    role = ROLE_ASSISTANT,
-                    content = budgetStopNotice,
-                    toolCallsJson = null,
-                    toolCallId = null,
-                    name = null,
-                    model = settings.model,
-                    status = STATUS_OK,
-                    createdAt = clock()
-                )
-            )
-            AppLog.info("agent", "子任务预算耗尽，本次不发起请求（run 累计 $runUsedTokens tokens）")
-            // 团队据此把成员标成「预算停止」而不是「完成」（1.23.39）。
-            // 只回传子任务预算的停止原因：每日/会话/费用上限是用户侧限制，不该算成员失败。
-            if (budgetDecision.stopIsSubTaskBudget) {
-                runLimits?.onBudgetStop?.invoke(budgetStopNotice)
-            }
-            return BudgetGateOutcome(budgetDecision, noticeId)
-        }
-        return BudgetGateOutcome(budgetDecision, null)
     }
 
     /**
@@ -1529,6 +1218,20 @@ class AgentRunner(
 
     private val toolExecutionEngine = ToolExecutionEngine(
         toolRegistry, toolCallDao, messageDao, clock, browserSiteAllowed, parallelGate, database
+    )
+
+    private val agentToolStage = AgentToolStage(
+        toolExecutionEngine = toolExecutionEngine,
+        messageDao = messageDao,
+        clock = clock,
+        readOnlyToolNames = READ_ONLY_TOOL_NAMES,
+        checkpointEveryCalls = CHECKPOINT_EVERY_CALLS,
+        forceStopNotice = FORCE_STOP_NOTICE
+    )
+
+    private val budgetGateStage = AgentBudgetGateStage(
+        messageDao = messageDao,
+        clock = clock
     )
 
     private val messageStore = RunMessageStore(

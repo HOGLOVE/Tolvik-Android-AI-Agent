@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,16 +31,19 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
 import com.mobileagent.ui.panels.AppConfirmDialog
 import com.mobileagent.ui.panels.AppDialogTone
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +110,8 @@ internal fun SessionSidebarContent(
     // 所以只记「哪个会话」+「卡片在窗口中的位置」，由根 Box 里的 Popup 按显式坐标渲染。
     var menuSessionId by remember { mutableStateOf<Long?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var onlyUnfinished by rememberSaveable { mutableStateOf(false) }
     val itemBounds = remember { HashMap<Long, Rect>() }
     LaunchedEffect(sessions) {
         val validIds = sessions.mapTo(HashSet()) { it.id }
@@ -138,11 +145,29 @@ internal fun SessionSidebarContent(
                     .padding(start = Spacing.xl, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.drawer_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Text(
+                        text = stringResource(R.string.drawer_title),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    if (sessions.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(Radius.lg),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = sessions.size.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = onNewSession) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.drawer_new_session))
                 }
@@ -155,11 +180,69 @@ internal fun SessionSidebarContent(
 
             HorizontalDivider()
 
+            val unfinishedCount = remember(sessions, interruptedSessionIds) {
+                sessions.count { it.id in interruptedSessionIds }
+            }
+            if (unfinishedCount == 0 && onlyUnfinished) {
+                onlyUnfinished = false
+            }
+
+            if (sessions.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.drawer_search_hint)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.drawer_search_clear)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                )
+                if (unfinishedCount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = !onlyUnfinished,
+                            onClick = { onlyUnfinished = false },
+                            label = { Text(stringResource(R.string.drawer_filter_all, sessions.size)) }
+                        )
+                        FilterChip(
+                            selected = onlyUnfinished,
+                            onClick = { onlyUnfinished = !onlyUnfinished },
+                            label = { Text(stringResource(R.string.drawer_filter_unfinished, unfinishedCount)) }
+                        )
+                    }
+                }
+            }
+
             val todayLabel = stringResource(R.string.drawer_group_today)
             val yesterdayLabel = stringResource(R.string.drawer_group_yesterday)
             val earlierLabel = stringResource(R.string.drawer_group_earlier)
-            val groupedSessions = remember(sessions, todayLabel, yesterdayLabel, earlierLabel) {
-                groupByDate(sessions, today = todayLabel, yesterday = yesterdayLabel, earlier = earlierLabel)
+            val filteredSessions = remember(sessions, searchQuery, onlyUnfinished, interruptedSessionIds) {
+                val needle = searchQuery.trim()
+                sessions.filter { session ->
+                    val matchUnfinished = !onlyUnfinished || session.id in interruptedSessionIds
+                    val matchQuery = needle.isEmpty() || session.title.contains(needle, ignoreCase = true)
+                    matchUnfinished && matchQuery
+                }
+            }
+            val groupedSessions = remember(filteredSessions, todayLabel, yesterdayLabel, earlierLabel) {
+                groupByDate(filteredSessions, today = todayLabel, yesterday = yesterdayLabel, earlier = earlierLabel)
             }
 
             LazyColumn(
@@ -173,11 +256,35 @@ internal fun SessionSidebarContent(
                             message = stringResource(R.string.drawer_empty)
                         )
                     }
+                } else if (filteredSessions.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Spacing.xl),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.drawer_search_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    onlyUnfinished = false
+                                }
+                            ) {
+                                Text(stringResource(R.string.drawer_reset_filters))
+                            }
+                        }
+                    }
                 }
                 groupedSessions.forEach { (label, items) ->
                     item(key = "header-$label") {
                         Text(
-                            text = label,
+                            text = "$label · ${items.size}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = Spacing.sm, top = Spacing.md, bottom = Spacing.xs)
@@ -227,16 +334,22 @@ internal fun SessionSidebarContent(
                                 modifier = Modifier.weight(1f)
                             )
                             if (unfinished) {
-                                Text(
-                                    text = stringResource(R.string.taskctx_unfinished_badge),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .widthIn(max = 88.dp)
-                                        .padding(start = Spacing.sm)
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.lg),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    modifier = Modifier.padding(start = Spacing.sm)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.taskctx_unfinished_badge),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier
+                                            .widthIn(max = 88.dp)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }

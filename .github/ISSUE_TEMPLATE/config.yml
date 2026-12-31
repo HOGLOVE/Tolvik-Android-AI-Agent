@@ -1,14 +1,14 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 🔒 安全漏洞报告 / Security Advisories
+  - name: 🔒 Security Advisories
     url: https://github.com/HOGLOVE/tolvik/security/advisories/new
-    about: 私密报告安全漏洞（请勿在公开 Issue 或普通邮件中披露），详见 SECURITY.md。
-  - name: 💬 使用交流与问答 / Discussions
+    about: Report security vulnerabilities privately (do not disclose them in public issues or regular email). See SECURITY.md.
+  - name: 💬 Discussions
     url: https://github.com/HOGLOVE/tolvik/discussions
-    about: 日常使用疑问、经验分享与开放问答。
-  - name: ✉️ 邮件反馈 / Email Feedback
+    about: Questions, usage tips, and community discussions.
+  - name: ✉️ Email Feedback
     url: mailto:tolvik.app@outlook.com
-    about: 不便使用 GitHub 时，可发邮件至 tolvik.app@outlook.com 提交建议与问题（安全漏洞请走上方私密通道）。
-  - name: 📖 技术文档索引 / Documentation
+    about: Send general feedback to tolvik.app@outlook.com if you prefer not to use GitHub (use Security Advisories above for vulnerabilities).
+  - name: 📖 Documentation
     url: https://github.com/HOGLOVE/tolvik/blob/main/docs/README.md
-    about: 查阅架构设计、设置项参考、内置 Linux 策略与发布构建文档。
+    about: Architecture notes, settings reference, embedded Linux strategy, and release build guide.

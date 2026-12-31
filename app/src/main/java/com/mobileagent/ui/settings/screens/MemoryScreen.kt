@@ -23,7 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
@@ -45,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +76,8 @@ import com.mobileagent.ui.settings.components.CollapsibleSection
 import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.delay
 
 private val CATEGORY_KEYS = listOf(MEMORY_PREF, MEMORY_FACT, MEMORY_PROJECT, MEMORY_OTHER)
 
@@ -121,12 +126,21 @@ fun MemoryScreen(
 ) {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(MemoryFilter.ALL) }
+    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(MemoryTab.CURRENT) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var batchCategory by rememberSaveable { mutableStateOf(false) }
+    var copiedId by remember { mutableStateOf<Long?>(null) }
     val clipboard = LocalClipboardManager.current
     var editing by remember { mutableStateOf<MemoryEntity?>(null) }
+
+    LaunchedEffect(copiedId) {
+        if (copiedId != null) {
+            delay(1500)
+            copiedId = null
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -154,8 +168,14 @@ fun MemoryScreen(
             val mine = remember(memories, activePersonaId) {
                 memories.filter { activePersonaId != null && it.personaId == activePersonaId }
             }
-            val visibleItem = remember(memories, tab, scope, query, activePersonaId) {
+            val baseVisible = remember(memories, tab, scope, query, activePersonaId) {
                 queryMemories(memories, tab, scope, query, activePersonaId)
+            }
+            val categoryCounts = remember(baseVisible) {
+                CATEGORY_KEYS.associateWith { key -> baseVisible.count { it.category == key } }
+            }
+            val visibleItem = remember(baseVisible, selectedCategory) {
+                if (selectedCategory == null) baseVisible else baseVisible.filter { it.category == selectedCategory }
             }
             val governance = remember(memories) { summarizeGovernance(memories) }
             LazyColumn(
@@ -244,6 +264,28 @@ fun MemoryScreen(
                                 selected = filter == MemoryFilter.MINE,
                                 onClick = { filter = MemoryFilter.MINE },
                                 label = { Text(stringResource(R.string.mem_filter_mine)) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.page, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            label = { Text("${stringResource(R.string.mem_cat_all)} (${baseVisible.size})") }
+                        )
+                        CATEGORY_KEYS.forEach { cat ->
+                            val count = categoryCounts[cat] ?: 0
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
+                                label = { Text("${categoryLabel(cat)} ($count)") }
                             )
                         }
                     }
@@ -427,6 +469,11 @@ fun MemoryScreen(
                         personaNames = personaNames,
                         selected = memory.id in selected,
                         selectionMode = selected.isNotEmpty(),
+                        copied = copiedId == memory.id,
+                        onCopy = {
+                            runCatching { clipboard.setText(AnnotatedString(memory.content)) }
+                            copiedId = memory.id
+                        },
                         onUpdate = onUpdate,
                         onDelete = onDelete,
                         onEdit = { editing = memory },
@@ -512,6 +559,8 @@ private fun MemoryRow(
     personaNames: Map<Long, String>,
     selected: Boolean,
     selectionMode: Boolean,
+    copied: Boolean,
+    onCopy: () -> Unit,
     onUpdate: (MemoryEntity) -> Unit,
     onDelete: (Long) -> Unit,
     onEdit: () -> Unit,
@@ -544,9 +593,13 @@ private fun MemoryRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(memory.content, style = MaterialTheme.typography.bodyMedium)
-            val meta = buildString {
-                append(categoryLabel(memory.category))
-                append(" · ")
+            val (catBg, catFg) = when (memory.category) {
+                MEMORY_PREF -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                MEMORY_FACT -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                MEMORY_PROJECT -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val scopeMeta = buildString {
                 append(
                     memory.personaId?.let { personaNames[it] ?: stringResource(R.string.mem_assistant) }
                         ?: stringResource(R.string.mem_global)
@@ -556,11 +609,28 @@ private fun MemoryRow(
                     append(stringResource(R.string.mem2_badge_disabled))
                 }
             }
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(Radius.sm),
+                    color = catBg
+                ) {
+                    Text(
+                        text = categoryLabel(memory.category),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = catFg,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+                Text(
+                    text = scopeMeta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             // 使用情况（1.23.104）：`useCount` 是召回侧 bumpUsage 累加的真实命中次数，
             // 「从未使用」是判断一条记忆该不该留的最直接证据，必须露到界面上，
             // 否则「待清理」页签筛出来了用户也看不出凭什么。
@@ -587,6 +657,20 @@ private fun MemoryRow(
             }
         }
         if (!selectionMode) {
+            IconButton(onClick = onCopy) {
+                Icon(
+                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                    contentDescription = stringResource(
+                        if (copied) R.string.mem_copied_badge else R.string.mem_copy_content
+                    ),
+                    tint = if (copied) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Switch(
                 checked = memory.enabled,
                 onCheckedChange = { onUpdate(memory.copy(enabled = it)) }

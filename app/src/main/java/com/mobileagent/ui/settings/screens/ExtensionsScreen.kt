@@ -6,6 +6,7 @@ import com.mobileagent.ui.panels.AppDialogDismissButton
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -69,6 +72,7 @@ import com.mobileagent.ui.common.ResponsiveContentFrame
 import com.mobileagent.ui.settings.StatusBadge
 import com.mobileagent.ui.settings.V2Card
 import com.mobileagent.ui.settings.V2Group
+import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 import java.util.UUID
 
@@ -112,11 +116,16 @@ fun ExtensionsScreen(
     var pendingDeleteSkill by remember { mutableStateOf<SkillConfig?>(null) }
     var skillAddMenuExpanded by remember { mutableStateOf(false) }
 
+    val enabledTotal = remember(mcpServers, skills, plugins) {
+        mcpServers.count { it.enabled && it.tools.isNotEmpty() } +
+            skills.count { it.enabled } +
+            plugins.count { it.enabled }
+    }
     val tabTitles = listOf(
-        stringResource(R.string.ext_tab_enabled),
-        "MCP",
-        "Skill",
-        stringResource(R.string.ext_tab_plugins)
+        "${stringResource(R.string.ext_tab_enabled)} ($enabledTotal)",
+        "MCP (${mcpServers.size})",
+        "Skill (${skills.size})",
+        "${stringResource(R.string.ext_tab_plugins)} (${plugins.size})"
     )
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -195,18 +204,50 @@ fun ExtensionsScreen(
                 }
 
                 Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    message?.let {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.page, vertical = Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
+                    message?.let { msg ->
+                        val isErrorMsg = msg.contains("失败") ||
+                            msg.contains("错误") ||
+                            msg.contains("fail", ignoreCase = true) ||
+                            msg.contains("error", ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(Radius.md),
+                            color = if (isErrorMsg) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isErrorMsg) {
+                                    MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.page, vertical = Spacing.sm)
                         ) {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = onDismissMessage) { Text(stringResource(R.string.common_close)) }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = Spacing.md, end = Spacing.xs, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isErrorMsg) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = onDismissMessage) {
+                                    Text(stringResource(R.string.common_close))
+                                }
+                            }
                         }
                     }
 
@@ -366,16 +407,42 @@ private fun EnabledTab(
     val enabledServers = remember(servers) { servers.filter { it.enabled && it.tools.isNotEmpty() } }
     val enabledSkills = remember(skills) { skills.filter { it.enabled } }
     val enabledPlugins = remember(plugins) { plugins.filter { it.enabled } }
-    if (enabledServers.isEmpty() && enabledSkills.isEmpty() && enabledPlugins.isEmpty()) {
-        Placeholder(stringResource(R.string.ext_enabled_empty))
-        return
-    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.page, vertical = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            ExtensionSummaryTile(
+                label = stringResource(R.string.ext_summary_mcp),
+                enabledCount = enabledServers.size,
+                totalCount = servers.size,
+                onClick = { onJumpToTab(1) },
+                modifier = Modifier.weight(1f)
+            )
+            ExtensionSummaryTile(
+                label = stringResource(R.string.ext_summary_skill),
+                enabledCount = enabledSkills.size,
+                totalCount = skills.size,
+                onClick = { onJumpToTab(2) },
+                modifier = Modifier.weight(1f)
+            )
+            ExtensionSummaryTile(
+                label = stringResource(R.string.ext_summary_plugin),
+                enabledCount = enabledPlugins.size,
+                totalCount = plugins.size,
+                onClick = { onJumpToTab(3) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (enabledServers.isEmpty() && enabledSkills.isEmpty() && enabledPlugins.isEmpty()) {
+            Placeholder(stringResource(R.string.ext_enabled_empty))
+            return
+        }
         if (enabledServers.isNotEmpty()) {
             V2Group(title = "${stringResource(R.string.ext_enabled_mcp_heading)} · ${enabledServers.size}") {
                 enabledServers.forEachIndexed { idx, server ->
@@ -421,6 +488,41 @@ private fun EnabledTab(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionSummaryTile(
+    label: String,
+    enabledCount: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$enabledCount / $totalCount",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (enabledCount > 0) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+            )
         }
     }
 }

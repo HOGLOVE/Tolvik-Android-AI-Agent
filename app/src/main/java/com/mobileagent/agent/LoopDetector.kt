@@ -52,7 +52,10 @@ class LoopDetector {
         val sameArgs = window.filter { it.argsKey == last.argsKey }
         val sameArgsSameResult = sameArgs.filter { it.resultHash == last.resultHash }
         return when {
-            last.name !in readOnlyNames && sameArgs.size >= FORCE_STOP_SAME_ARGS -> Signal.FORCE_STOP
+            // 真正卡死空转：非只读工具同参且返回结果相同达 5 次 → FORCE_STOP。
+            last.name !in readOnlyNames && sameArgsSameResult.size >= FORCE_STOP_SAME_ARGS -> Signal.FORCE_STOP
+            // 结果持续变化的同参轮询（如异步任务状态查询/429 恢复）：放宽硬停上限，避免误杀正常轮询。
+            last.name !in readOnlyNames && sameArgs.size >= FORCE_STOP_EVOLVING_SAME_ARGS -> Signal.FORCE_STOP
             sameArgs.size >= NUDGE_SAME_ARGS && last.argsKey !in nudged -> {
                 nudged += last.argsKey
                 Signal.NUDGE
@@ -65,6 +68,9 @@ class LoopDetector {
         }
     }
 
+    /** 最近一次工具调用的参数指纹（与 [argsKeyFor] 同口径），供宽限轮精准核对是否已跳出循环。 */
+    fun lastArgsKey(): String? = window.lastOrNull()?.argsKey
+
     /** 给日志用的空转描述（强停日志会引用）。 */
     fun describeStall(): String {
         val last = window.lastOrNull() ?: return "最近无工具调用"
@@ -72,20 +78,25 @@ class LoopDetector {
         return "${last.name} 连续执行 $count 次且参数相同"
     }
 
-    private fun stableHash(text: String): Int {
-        // String.hashCode 对长文本也稳定；再混一个长度，降低「内容不同哈希撞车」概率
-        return text.hashCode() * 31 + text.length
-    }
-
     companion object {
-        /** 滑动窗口大小。 */
-        const val WINDOW = 12
+        /** 滑动窗口大小（需不小于 [FORCE_STOP_EVOLVING_SAME_ARGS]）。 */
+        const val WINDOW = 16
         /** 同参 NUDGE 阈值（结果仍在变化时放宽 1 次，避免抢占同结果分支）。 */
         const val NUDGE_SAME_ARGS = 4
         /** 同参同结果 NUDGE 阈值。 */
         const val NUDGE_SAME_RESULT = 3
-        /** 非只读工具同参 FORCE_STOP 阈值。 */
+        /** 非只读工具同参同结果 FORCE_STOP 阈值（真正卡死空转）。 */
         const val FORCE_STOP_SAME_ARGS = 5
+        /** 非只读工具同参但结果仍在变化时的兜底 FORCE_STOP 阈值（兼容异步轮询）。 */
+        const val FORCE_STOP_EVOLVING_SAME_ARGS = 10
+
+        internal fun stableHash(text: String): Int {
+            // String.hashCode 对长文本也稳定；再混一个长度，降低「内容不同哈希撞车」概率
+            return text.hashCode() * 31 + text.length
+        }
+
+        /** 与内部 [CallFp.argsKey] 保持同一口径的外部参数指纹。 */
+        fun argsKeyFor(name: String, argsJson: String): String = "$name#${stableHash(argsJson)}"
     }
 }
 

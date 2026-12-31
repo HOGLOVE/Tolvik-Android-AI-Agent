@@ -115,11 +115,27 @@ internal fun isTransientNetworkDrop(error: Throwable): Boolean {
         ) {
             return true
         }
+        // Conscrypt 在后台断链时偶发将底层 Broken pipe / Connection reset 包装为 SSLException 且不带 cause；
+        // 排除证书校验/握手失败类不可重试异常，仅放行传输层断链文案。
+        if (cur is javax.net.ssl.SSLException &&
+            cur !is javax.net.ssl.SSLHandshakeException &&
+            cur !is javax.net.ssl.SSLPeerUnverifiedException
+        ) {
+            val msg = cur.message.orEmpty()
+            if (TRANSIENT_SSL_DROP_PATTERN.containsMatchIn(msg)) {
+                return true
+            }
+        }
         cur = cur.cause
         depth++
     }
     return false
 }
+
+private val TRANSIENT_SSL_DROP_PATTERN = Regex(
+    "broken pipe|connection reset|connection abort|write error|read error|unexpected end of stream|socket closed",
+    RegexOption.IGNORE_CASE
+)
 
 /**
  * 按异常类型计算重试退避：纯网络瞬断（息屏唤醒/Wi-Fi 切 5G）给更宽裕的恢复窗口（~1.2s/2.4s/4.8s），

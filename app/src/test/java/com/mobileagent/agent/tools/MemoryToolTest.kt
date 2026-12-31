@@ -714,6 +714,17 @@ class MemoryToolExportPaginationTest {
         assertTrue(dao.snapshot().first { it.id == 3L }.enabled)
     }
 
+
+    @Test
+    fun `expire 拒绝超过上限的天数并保持原值不变`() = runTest {
+        val dao = FakeMemoryDao(listOf(MemoryEntity(id = 1L, category = MEMORY_OTHER, content = "测试记忆", createdAt = 1_000L, updatedAt = 1_000L)))
+        val t = tool(MemoryRepository(dao), null)
+
+        val result = t.invoke(args("action" to "expire", "ids" to "1", "days" to (MemoryTool.MAX_EXPIRE_DAYS + 1).toString()))
+
+        assertTrue(result.isError)
+        assertNull(dao.findById(1L)?.expiresAt)
+    }
 }
 
 private fun entity(

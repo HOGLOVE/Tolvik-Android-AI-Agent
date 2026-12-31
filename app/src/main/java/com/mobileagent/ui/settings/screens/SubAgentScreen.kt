@@ -27,7 +27,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.mobileagent.ui.settings.StatusBadge
+import com.mobileagent.ui.settings.V2Card
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +121,112 @@ fun SubAgentScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
             ) {
+                val roundsSummary = if (maxRounds == 0) {
+                    stringResource(R.string.sub_follow_global)
+                } else {
+                    stringResource(R.string.sub_rounds, maxRounds)
+                }
+                val concurrencySummary = if (concurrency == 0) {
+                    stringResource(R.string.sub_unlimited)
+                } else {
+                    concurrency.toString()
+                }
+                val budgetSummary = if (teamBudget <= 0) {
+                    stringResource(R.string.sub_unlimited)
+                } else {
+                    "${teamBudget / 1000}k"
+                }
+                val isNonDefaultLimits = maxRounds != 0 ||
+                    concurrency != 4 ||
+                    teamBudget != TeamPolicy.DEFAULT_BUDGET_TOKENS
+
+                V2Card(modifier = Modifier.padding(bottom = Spacing.md)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sub_overview_title),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            StatusBadge(
+                                text = stringResource(
+                                    if (enabled) R.string.sub_overview_enabled else R.string.sub_overview_disabled
+                                ),
+                                accent = enabled
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(Radius.sm),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+                                    Text(
+                                        text = stringResource(R.string.sub_overview_model_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = model.ifBlank { stringResource(R.string.model_picker_use_chat) },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(Radius.sm),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+                                    Text(
+                                        text = stringResource(R.string.sub_overview_limits_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "$roundsSummary · $concurrencySummary · $budgetSummary",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (enabled && isNonDefaultLimits) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        onSetMaxRounds(0)
+                                        onSetConcurrency(4)
+                                        onSetTeamBudget(TeamPolicy.DEFAULT_BUDGET_TOKENS)
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.sub_reset_limits))
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 分区一：基础开关与默认配置（启用 + 模型 + 工具入口）
                 SubAgentBasicGroup(
                     enabled = enabled,

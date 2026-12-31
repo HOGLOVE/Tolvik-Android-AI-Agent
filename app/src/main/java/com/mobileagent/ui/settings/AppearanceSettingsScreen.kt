@@ -55,7 +55,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -73,6 +77,7 @@ import com.mobileagent.ui.settings.components.SettingsEntry
 import com.mobileagent.ui.theme.Radius
 import com.mobileagent.ui.theme.Spacing
 import com.mobileagent.ui.theme.ThemeColorGenerator
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 外观设置页（从 SettingsScreen.kt 拆出） */
@@ -158,13 +163,30 @@ fun AppearanceScreen(
                     checked = theme.dynamicColor,
                     onToggle = onDynamicColorChange
                 )
-                SwitchRow(
-                    icon = Icons.Default.NightlightRound,
-                    title = stringResource(R.string.appearance_amoled),
-                    subtitle = stringResource(R.string.appearance_amoled_desc),
-                    checked = theme.amoled,
-                    onToggle = onAmoledChange
-                )
+                val isLightMode = theme.mode == ThemeMode.LIGHT
+                if (isLightMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.page)
+                            .padding(top = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatusBadge(
+                            text = stringResource(R.string.appearance_amoled_dark_only),
+                            accent = false
+                        )
+                    }
+                }
+                Column(modifier = Modifier.alpha(if (isLightMode) 0.72f else 1f)) {
+                    SwitchRow(
+                        icon = Icons.Default.NightlightRound,
+                        title = stringResource(R.string.appearance_amoled),
+                        subtitle = stringResource(R.string.appearance_amoled_desc),
+                        checked = theme.amoled,
+                        onToggle = onAmoledChange
+                    )
+                }
                 SwitchRow(
                     icon = Icons.Default.Edit,
                     title = stringResource(R.string.appearance_smooth_stream),
@@ -231,6 +253,10 @@ fun AppearanceScreen(
                 }
             }
 
+            V2Group(title = stringResource(R.string.appearance_preview_group)) {
+                ChatAppearanceLivePreview(theme = theme)
+            }
+
             V2Group(title = stringResource(R.string.appearance_group_message)) {
                 SwitchRow(
                     icon = Icons.Default.Memory,
@@ -295,7 +321,8 @@ fun AppearanceScreen(
                     subtitle = stringResource(R.string.appearance_bubble_opacity_desc),
                     value = theme.bubbleOpacity,
                     range = AppearanceLimits.MIN_BUBBLE_OPACITY..AppearanceLimits.MAX_BUBBLE_OPACITY,
-                    onValueChange = onBubbleOpacityChange
+                    onValueChange = onBubbleOpacityChange,
+                    defaultValue = 1.0f
                 )
             }
 
@@ -305,7 +332,8 @@ fun AppearanceScreen(
                     subtitle = stringResource(R.string.appearance_font_scale_desc),
                     value = theme.chatFontScale,
                     range = AppearanceLimits.MIN_CHAT_FONT_SCALE..AppearanceLimits.MAX_CHAT_FONT_SCALE,
-                    onValueChange = onChatFontScaleChange
+                    onValueChange = onChatFontScaleChange,
+                    defaultValue = 1.0f
                 )
             }
         }
@@ -628,6 +656,7 @@ internal fun SliderRow(
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     steps: Int = 0,
+    defaultValue: Float? = null,
     valueLabel: @Composable (Float) -> String = { AppearanceLimits.percent(it) }
 ) {
     // 拖动时只改本地 state，松手才落库：逐帧写 DataStore 会触发全应用重组 + 写盘风暴
@@ -646,6 +675,19 @@ internal fun SliderRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (defaultValue != null && abs(draft - defaultValue) > 0.005f) {
+                TextButton(
+                    onClick = {
+                        draft = defaultValue
+                        onValueChange(defaultValue)
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.appearance_slider_reset),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
             Text(
                 text = valueLabel(draft),
@@ -753,6 +795,126 @@ private fun LanguagePickerScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatAppearanceLivePreview(theme: ThemeSettings) {
+    val scaledSp = (14f * theme.chatFontScale).sp
+    val scaledLineHeight = (20f * theme.chatFontScale).sp
+    val bubbleAlpha = theme.bubbleOpacity.coerceIn(
+        AppearanceLimits.MIN_BUBBLE_OPACITY,
+        AppearanceLimits.MAX_BUBBLE_OPACITY
+    )
+    Surface(
+        shape = RoundedCornerShape(Radius.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.page, vertical = Spacing.sm)
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = Radius.lg,
+                        topEnd = Radius.lg,
+                        bottomStart = Radius.lg,
+                        bottomEnd = Radius.sm
+                    ),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = bubbleAlpha),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Text(
+                        text = stringResource(R.string.appearance_preview_user_msg),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = scaledSp,
+                            lineHeight = scaledLineHeight
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    )
+                }
+                if (theme.showUserAvatar) {
+                    Spacer(Modifier.size(Spacing.xs))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (theme.showModelName || theme.showTimestamp) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (theme.showModelName) {
+                            Text(
+                                text = stringResource(R.string.appearance_preview_model_name),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (theme.showTimestamp) {
+                            Text(
+                                text = "06:18",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = Radius.sm,
+                        topEnd = Radius.lg,
+                        bottomStart = Radius.lg,
+                        bottomEnd = Radius.lg
+                    ),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bubbleAlpha),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.appearance_preview_ai_msg),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = scaledSp,
+                            lineHeight = scaledLineHeight
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    )
+                }
+                if (theme.showMessageMeta) {
+                    Text(
+                        text = stringResource(R.string.appearance_preview_meta),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

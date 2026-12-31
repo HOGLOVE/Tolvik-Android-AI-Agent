@@ -472,4 +472,68 @@ class OpenAiClientImageAndVideoMediaTest {
         assertTrue(com.mobileagent.agent.ToolSchemaGroups.GROUP_MEDIA_GEN in k1)
         assertTrue(com.mobileagent.agent.ToolSchemaGroups.GROUP_MEDIA_GEN in k2)
     }
+
+    @Test
+    fun resolveMediaDownloadUrl_handlesTeleAiRelativePathsAndGenericRelativePaths() {
+        val teleAiBase = "https://api-maas.teleai.com.cn/v1"
+        assertEquals(
+            "https://api-maas.teleai.com.cn/aipaas-file/lm/bucket/out.mp4?Expires=7200&Signature=abc%2B1",
+            resolveMediaDownloadUrl("/bucket/out.mp4?Expires=7200&Signature=abc%2B1", teleAiBase)
+        )
+        assertEquals(
+            "https://api-maas.teleai.com.cn/aipaas-file/lm/bucket/out.mp4?Expires=7200",
+            resolveMediaDownloadUrl("bucket/out.mp4?Expires=7200", teleAiBase)
+        )
+        assertEquals(
+            "https://api-maas.teleai.com.cn/aipaas-file/lm/bucket/out.mp4?Expires=7200",
+            resolveMediaDownloadUrl("/aipaas-file/lm/bucket/out.mp4?Expires=7200", teleAiBase)
+        )
+        assertEquals(
+            "https://api.example.com/v1/files/vid_1.mp4?sig=ok",
+            resolveMediaDownloadUrl("/v1/files/vid_1.mp4?sig=ok", "https://api.example.com/v1")
+        )
+        assertEquals(
+            "https://cdn.example.com/v.mp4",
+            resolveMediaDownloadUrl("//cdn.example.com/v.mp4", "https://api.example.com/v1")
+        )
+        assertEquals(
+            "https://other.cdn.com/final.mp4?a=1",
+            resolveMediaDownloadUrl("https://other.cdn.com/final.mp4?a=1", teleAiBase)
+        )
+        // Non-HTTP schemes must remain raw so downstream HTTP URL parsing rejects them
+        assertEquals("file:///etc/passwd", resolveMediaDownloadUrl("file:///etc/passwd", teleAiBase))
+        assertEquals("ftp://evil.com/x.mp4", resolveMediaDownloadUrl("ftp://evil.com/x.mp4", teleAiBase))
+        assertEquals("javascript:alert(1)", resolveMediaDownloadUrl("javascript:alert(1)", teleAiBase))
+    }
+
+    @Test
+    fun pollVideoTask_downloadsTeleAiRelativeVideoUrlViaProxyPrefix() {
+        val fakeMp4 = byteArrayOf(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70)
+        val (http, captured) = mockHttpClient { idx, _ ->
+            if (idx == 0) {
+                Triple(
+                    200,
+                    "application/json",
+                    """{"status":"succeeded","video_url":"/xing-video/clip.mp4?Expires=7200&Signature=xyz"}""".toByteArray()
+                )
+            } else {
+                Triple(200, "video/mp4", fakeMp4)
+            }
+        }
+        val client = OpenAiClient(
+            baseUrl = "https://api-maas.teleai.com.cn/v1",
+            apiKey = "sk-teleai",
+            http = http
+        )
+        val res = client.pollVideoTask(
+            taskId = "task-123",
+            path = "/videos/generations",
+            resultPath = "/videos/generations/{id}",
+            model = "Xing-Video2.0"
+        )
+        assertTrue(res is VideoPollResult.Completed)
+        assertTrue(fakeMp4.contentEquals((res as VideoPollResult.Completed).bytes))
+        assertEquals(2, captured.size)
+        assertEquals("/aipaas-file/lm/xing-video/clip.mp4?Expires=7200&Signature=xyz", captured[1].path)
+    }
 }

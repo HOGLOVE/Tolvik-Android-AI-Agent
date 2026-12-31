@@ -154,7 +154,7 @@ internal fun GenerationCard(
             val temperatureFieldLabel = stringResource(R.string.asst_temperature, "").substringBefore("：").substringBefore(":").trim()
             LabeledSlider(
                 label = temperatureFieldLabel,
-                valueText = "%.2f".format(temperatureDraft),
+                valueText = String.format(java.util.Locale.US, "%.2f", temperatureDraft),
                 value = temperatureDraft,
                 valueRange = 0f..2f,
                 steps = 19,

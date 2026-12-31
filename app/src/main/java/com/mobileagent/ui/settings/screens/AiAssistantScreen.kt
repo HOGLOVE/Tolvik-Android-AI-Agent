@@ -20,7 +20,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.mobileagent.ui.settings.V2Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -116,6 +125,24 @@ fun AiAssistantScreen(
         return
     }
 
+    var query by rememberSaveable { mutableStateOf("") }
+    val trimmedQuery = query.trim().lowercase(java.util.Locale.ROOT)
+    val filteredPersonas = remember(personas, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) personas
+        else personas.filter {
+            it.name.lowercase(java.util.Locale.ROOT).contains(trimmedQuery) ||
+                it.systemPrompt.lowercase(java.util.Locale.ROOT).contains(trimmedQuery)
+        }
+    }
+    val memoryCountByPersona = remember(memories) {
+        memories.groupingBy { it.personaId }.eachCount()
+    }
+    val defaultAssistantName = stringResource(R.string.assistant_picker_default)
+    val activeAssistantName = remember(personas, activeId, defaultAssistantName) {
+        if (activeId < 0) defaultAssistantName
+        else personas.firstOrNull { it.id == activeId }?.name ?: defaultAssistantName
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -145,26 +172,152 @@ fun AiAssistantScreen(
                 
                 .verticalScroll(rememberScrollState())
         ) {
+            V2Card(
+                modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.sm)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Spacing.lg),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.asst_overview_active),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = activeAssistantName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${stringResource(R.string.asst_overview_count)}: ${personas.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    FilledTonalButton(onClick = { showAdd = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = stringResource(R.string.asst_new),
+                            modifier = Modifier.padding(start = Spacing.xs)
+                        )
+                    }
+                }
+            }
+
+            if (personas.size >= 4) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.asst_search_hint)) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.mp_search_clear),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(Radius.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.page, vertical = Spacing.xs)
+                )
+            }
+
             V2Group(title = stringResource(R.string.assistant_picker_manage)) {
                 Column(
                     modifier = Modifier.padding(horizontal = Spacing.page, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PersonaRow(
-                        name = stringResource(R.string.assistant_picker_default),
-                        avatarPath = null,
-                        active = activeId < 0,
-                        onClick = { onSetActive(-1L) },
-                        onOpen = { showDefault = true }
-                    )
-                    personas.forEach { persona ->
+                    if (trimmedQuery.isEmpty() || defaultAssistantName.lowercase(java.util.Locale.ROOT).contains(trimmedQuery)) {
+                        PersonaRow(
+                            name = defaultAssistantName,
+                            subtitle = globalSettings.model.takeIf { it.isNotBlank() },
+                            avatarPath = null,
+                            active = activeId < 0,
+                            onClick = { onSetActive(-1L) },
+                            onOpen = { showDefault = true }
+                        )
+                    }
+                    filteredPersonas.forEach { persona ->
+                        val summaryParts = buildList {
+                            persona.model?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            if (persona.systemPrompt.isNotBlank()) {
+                                add(stringResource(R.string.asst_summary_prompt))
+                            }
+                            val memCount = memoryCountByPersona[persona.id] ?: 0
+                            if (memCount > 0) {
+                                add(stringResource(R.string.asst_summary_memories, memCount))
+                            }
+                        }
                         PersonaRow(
                             name = persona.name,
+                            subtitle = summaryParts.takeIf { it.isNotEmpty() }?.joinToString(" · "),
                             avatarPath = persona.avatarPath,
                             active = persona.id == activeId,
                             onClick = { onSetActive(persona.id) },
                             onOpen = { detailId = persona.id }
                         )
+                    }
+                    if (trimmedQuery.isNotEmpty() && filteredPersonas.isEmpty() && !defaultAssistantName.lowercase(java.util.Locale.ROOT).contains(trimmedQuery)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.lg),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Icon(
+                                Icons.Default.SearchOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.asst_search_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            FilledTonalButton(onClick = { query = "" }) {
+                                Text(stringResource(R.string.mp_clear_search))
+                            }
+                        }
+                    } else if (personas.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(Radius.md),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.lg),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.asst_empty_custom_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                FilledTonalButton(onClick = { showAdd = true }) {
+                                    Text(stringResource(R.string.asst_new_assistant))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -206,6 +359,7 @@ fun AiAssistantScreen(
 @Composable
 private fun PersonaRow(
     name: String,
+    subtitle: String? = null,
     avatarPath: String?,
     active: Boolean,
     onClick: () -> Unit,
@@ -234,14 +388,32 @@ private fun PersonaRow(
                     Icon(Icons.Default.Psychology, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 12.dp)
-            )
+            ) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             if (active) {
                 StatusBadge(text = stringResource(R.string.workspace_picker_current), accent = true)
             } else {

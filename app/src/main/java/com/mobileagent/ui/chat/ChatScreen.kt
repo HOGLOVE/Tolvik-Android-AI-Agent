@@ -153,78 +153,6 @@ import com.mobileagent.ui.theme.LocalSmoothStream
  * 对话主页的所有动作回调收拢到单一不可变对象，避免 50+ 参数平铺在 `ChatScreen` 签名上，
  * 同时配合 Compose `@Immutable` 与调用侧 `remember` 避免流式输出期间每帧重建回调对象。
  */
-@Immutable
-data class ChatActions(
-    // 输入、发送与语音
-    val onInputChange: (String) -> Unit,
-    val onSend: () -> Unit,
-    val onStop: () -> Unit,
-    val onAttach: (List<Uri>) -> Unit,
-    val onRemoveAttachment: (Int) -> Unit,
-    val onTranscribeVoice: (File, Long?) -> Unit,
-    val onClearQuote: () -> Unit,
-    val onQuoteLastReply: () -> Unit = {},
-    /** 取消一条「待发送」（点待发送条上的 ×）。 */
-    val onRemoveQueued: (Int) -> Unit = {},
-    /** 清空「待发送」队列。 */
-    val onClearQueue: () -> Unit = {},
-    /** 从快捷提示词面板里选了一条：把正文插入输入框光标处（不发送）。 */
-    val onInsertPrompt: (String) -> Unit = {},
-    /** 「＋」→ 提示词：面板里点「管理」时跳设置。 */
-    val onManagePrompts: () -> Unit = {},
-    // 会话与导航
-    val onNewSession: () -> Unit,
-    val onSelectSession: (Long) -> Unit,
-    val onDeleteSession: (Long) -> Unit,
-    val onContinueWithContext: (Long) -> Unit,
-    val onResumeInterrupted: (Long) -> Unit = onContinueWithContext,
-    val onToggleSidebar: () -> Unit,
-    val onDismissError: () -> Unit,
-    val onOpenSettings: () -> Unit,
-    val onOpenAssistant: () -> Unit,
-    val onOpenTerminal: () -> Unit,
-    val onOpenTokenStats: () -> Unit,
-    val onOpenFavorites: () -> Unit,
-    val onOpenSearch: () -> Unit,
-    val onCompareBranch: (Long) -> Unit,
-    /** 抽屉长按菜单「重新生成标题」：overwriteUserTitle 为 true 时允许覆盖人工标题。 */
-    val onRegenerateTitle: (Long, Boolean) -> Unit,
-    val onLoadEarlier: () -> Unit,
-    val onScrolledToMessage: () -> Unit,
-    // 消息操作
-    val onCopyMessage: (MessageEntity) -> Unit,
-    val onDeleteMessage: (MessageEntity) -> Unit,
-    val onRegenerate: (MessageEntity) -> Unit,
-    val onResolveConfirmation: (ToolDecision) -> Unit,
-    val onSpeakMessage: (MessageEntity) -> Unit,
-    val onEditMessage: (MessageEntity, String) -> Unit,
-    val onShareMessage: (MessageEntity) -> Unit,
-    val onBranchMessage: (MessageEntity) -> Unit,
-    val onFavoriteMessage: (MessageEntity) -> Unit,
-    val onWebViewMessage: (MessageEntity) -> Unit,
-    val onQuoteMessage: (MessageEntity) -> Unit,
-    // 选择器、模式与会话级覆盖
-    val onOpenWorkspacePicker: () -> Unit,
-    val onOpenModelPicker: () -> Unit,
-    val onToggleSearch: () -> Unit,
-    val onToolTransportPreferenceChange: (ToolTransportPreference) -> Unit,
-    val onOpenThinkingPicker: () -> Unit,
-    /** 切换执行节奏档位（输入栏慢速开关的 Popup 里选）。 */
-    val onPerfModeChange: (com.mobileagent.model.PerfMode) -> Unit = {},
-    /** 选择会话级图像模型（存储串：`providerId@model` 或纯模型名）。 */
-    val onSetImageModel: (String) -> Unit = {},
-    /** 清除会话级图像模型覆盖 → 继承全局。 */
-    val onClearImageModelOverride: () -> Unit = {},
-    /** 选择会话级视频模型（存储串：`providerId@model` 或纯模型名）。 */
-    val onSetVideoModel: (String) -> Unit = {},
-    /** 清除会话级视频模型覆盖 → 继承全局。 */
-    val onClearVideoModelOverride: () -> Unit = {},
-    /** 终止单个子代理（1.19.3）：只砍这一个，主对话继续。 */
-    val onKillSubAgent: (Long) -> Unit = {},
-    /** 输入预算超限错误横幅上的「降档重试」：把会话思考档位降一档后重发上一条提问。 */
-    val onRetryLowerThinking: () -> Unit = {}
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -791,107 +719,17 @@ fun ChatScreen(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(
-                    modifier = outsideComposerGestureObserver,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    title = {
-                        val session = state.sessions.firstOrNull { it.id == state.sessionId }
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.sm))
-                                .clickable(
-                                    onClickLabel = stringResource(R.string.assistant_picker_switch_cd),
-                                    onClick = actions.onOpenAssistant
-                                )
-                                .padding(horizontal = Spacing.xs, vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = session?.title ?: stringResource(R.string.chat_default_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = assistantName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    },
-                    navigationIcon = {
-                        if (!isExpandedWindow) {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.chat_cd_sessions))
-                            }
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = actions.onOpenSearch) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_title))
-                        }
-                        AssistChip(
-                            onClick = actions.onOpenWorkspacePicker,
-                            modifier = Modifier.widthIn(max = 124.dp),
-                            label = {
-                                Text(
-                                    text = activeWorkspaceName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.FolderOpen,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                        Box {
-                            IconButton(onClick = { showTopBarMenu = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.chat_cd_more))
-                            }
-                            DropdownMenu(
-                                expanded = showTopBarMenu,
-                                onDismissRequest = { showTopBarMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.term_title)) },
-                                    leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null) },
-                                    onClick = {
-                                        showTopBarMenu = false
-                                        actions.onOpenTerminal()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_new_session)) },
-                                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                                    onClick = {
-                                        showTopBarMenu = false
-                                        actions.onNewSession()
-                                    }
-                                )
-                            }
-                        }
-                    }
+                val session = state.sessions.firstOrNull { it.id == state.sessionId }
+                ChatTopBar(
+                    sessionTitle = session?.title,
+                    assistantName = assistantName,
+                    activeWorkspaceName = activeWorkspaceName,
+                    isExpandedWindow = isExpandedWindow,
+                    showTopBarMenu = showTopBarMenu,
+                    onShowTopBarMenuChange = { showTopBarMenu = it },
+                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                    actions = actions,
+                    modifier = outsideComposerGestureObserver
                 )
             },
             bottomBar = {
@@ -971,247 +809,29 @@ fun ChatScreen(
                         onOpenSettings = actions.onOpenSettings
                     )
                 } else {
-                    // 聊天字号：只缩放聊天区文字，不影响输入框与其他页面
-                    val density = LocalDensity.current
-                    CompositionLocalProvider(
-                        LocalDensity provides Density(
-                            density = density.density,
-                            fontScale = density.fontScale * theme.chatFontScale
-                        )
-                    ) {
-                    // 「正在调用工具」只属于当前正在跑的那条（最后一条助手消息）。
-                    // runningTool 是全局状态，若无条件传给每条气泡，历史消息也会被画上转圈
-                    // （包括内容已写着「已达到最大工具调用轮次…停止执行。」的旧消息）。
-                    val lastAssistantMessageId = remember(state.messages) {
-                        MessageGrouping.activeTrailingAssistant(state.messages)?.id
-                    }
-                    val renderBubble: @Composable (MessageEntity) -> Unit = { message ->
-                        // 这两个值只依赖 message 与 state.toolCalls，但 renderBubble 每次重组都会重跑：
-                        // 未缓存时，每条带工具调用的消息每帧都要做一次全表 filter + 一次
-                        // decodeWireToolCalls（JSON 反序列化）+ toolCallImages 里的 decodeAttachments。
-                        // 缓存 key 全部取「引用稳定」的对象：同一帧内多次重组时 equals 走引用快速路径，
-                        // 不产生深比较开销；只有数据真的变了才重算。
-                        val calls = remember(message.id, message.role, toolCallsByMessage) {
-                            if (message.role == ROLE_ASSISTANT) {
-                                toolCallsByMessage[message.id].orEmpty()
-                            } else {
-                                emptyList()
-                            }
-                        }
-                        val images = remember(message.id, message.toolCallsJson, calls, toolMessages) {
-                            if (calls.isEmpty()) {
-                                emptyList()
-                            } else {
-                                toolCallImages(
-                                    decodeWireToolCalls(message.toolCallsJson).map { it.id },
-                                    toolMessages
-                                )
-                            }
-                        }
-                        MessageBubble(
-                            message = message,
-                            toolCalls = calls,
-                            toolImages = images,
-                            appearance = theme,
-                            runningTool = if (message.id == lastAssistantMessageId) state.runningTool else null,
-                            nativeToolProgress = if (message.id == lastAssistantMessageId) state.nativeToolProgress else null,
-                            // 仅将当前末尾活跃助手消息标为运行中，避免新一轮运行时误隐藏历史单条回复的动作行
-                            runningMessageId = if (state.running && message.id == lastAssistantMessageId) message.id else null,
-                            // 单轮 spawn_agent 也要出卡：卡片挂在工具行下方
-                            cards = remember(subAgentRuns, message.id) { subAgentRuns.cardsFor(message.id) },
-                            onKillSubAgent = actions.onKillSubAgent,
-                            highlighted = message.id == highlightedId,
-                            onCopy = { actions.onCopyMessage(message) },
-                            onDelete = { actions.onDeleteMessage(message) },
-                            onRegenerate = { actions.onRegenerate(message) },
-                            onSpeak = if (message.role == ROLE_ASSISTANT) {
-                                { actions.onSpeakMessage(message) }
-                            } else {
-                                null
-                            },
-                            onEdit = { editingMessageId = message.id },
-                            onShare = { actions.onShareMessage(message) },
-                            onBranch = { actions.onBranchMessage(message) },
-                            onFavorite = { actions.onFavoriteMessage(message) },
-                            onWebView = { actions.onWebViewMessage(message) },
-                            onQuote = { actions.onQuoteMessage(message) },
-                            // M5′（1.21.22）：本轮注入了几条长期记忆，未命中则 0（不显示）。
-                            injectedMemories = state.injectedMemoryCounts[message.id] ?: 0,
-                            selecting = selectedMessageId == message.id,
-                            onSelectingChange = { active ->
-                                if (active) {
-                                    selectedMessageId = message.id
-                                } else if (selectedMessageId == message.id) {
-                                    selectedMessageId = null
-                                }
-                            },
-                            // 中断态「继续」：复用会话侧栏已有的续推入口（不新增原生接口）
-                            onContinue = { actions.onResumeInterrupted(message.sessionId) }
-                        )
-                    }
-                    val renderItem: @Composable (ChatItem) -> Unit = { item ->
-                        when (item) {
-                            is UserItem -> renderBubble(item.message)
-                            is AssistantRun -> if (item.isSingle) {
-                                // 只有一条助手消息：走原路径，视觉与合并前一致
-                                renderBubble(item.messages.first())
-                            } else {
-                                val target = item.actionTarget
-                                // 同上：整组每一轮的 calls/images 只依赖 item 与 state.toolCalls。
-                                // 原本在 map 循环里逐条做 filter + JSON 解析，且每次重组重跑；
-                                // 循环内不能调用 remember，所以把整个 rounds 列表作为缓存单元。
-                                val rounds = remember(item, toolCallsByMessage, toolMessages) {
-                                    item.messages.map { message ->
-                                        val calls = toolCallsByMessage[message.id].orEmpty()
-                                        val images = if (calls.isEmpty()) {
-                                            emptyList()
-                                        } else {
-                                            toolCallImages(
-                                                decodeWireToolCalls(message.toolCallsJson).map { it.id },
-                                                toolMessages
-                                            )
-                                        }
-                                        AssistantRound(message, calls, images)
-                                    }
-                                }
-                                val isLastGroup = item.messages.any { it.id == lastAssistantMessageId }
-                                AssistantRunBubble(
-                                    run = item,
-                                    rounds = rounds,
-                                    appearance = theme,
-                                    // 任务进度条跟随「外观 → 显示任务进度」开关（设置里已落盘，无需直读 SharedPreferences）
-                                    showTaskProgress = theme.showTaskProgress,
-                                    // 只有确实在生成时才把「末条 assistant」标记为运行中；
-                                    // 跑完后必须传 null，否则聚合气泡的快捷操作行（复制/重生成/朗读/更多）
-                                    // 会因 runningMessageId 恒非 null 而永久不渲染。
-                                    runningMessageId = if (state.running && isLastGroup) lastAssistantMessageId else null,
-                                    runningTool = if (isLastGroup) state.runningTool else null,
-                                    currentRound = if (isLastGroup) state.currentRound else 0,
-                                    maxRounds = state.maxRounds,
-                                    // 防串号与重组隔离：进度条和流式思考字段只传给包含当前末条助手消息的那一组，
-                                    // 历史合并组传静态空值，避免每 100ms 思考增量破坏全列表参数跳过优化。
-                                    taskSteps = if (isLastGroup) state.taskSteps else emptyList(),
-                                    thinkingDraft = if (isLastGroup) state.thinkingDraft else "",
-                                    // 思考段状态位：结束（ToolStart/正文开始/收尾）后卡片要收成一行
-                                    thinkingMs = if (isLastGroup) state.thinkingMs else null,
-                                    thinkingStreaming = isLastGroup && state.thinkingStreaming,
-                                    highlighted = item.containsId(highlightedId ?: -1L),
-                                    onCopy = { actions.onCopyMessage(target) },
-                                    onDelete = { actions.onDeleteMessage(target) },
-                                    onRegenerate = { actions.onRegenerate(target) },
-                                    onSpeak = { actions.onSpeakMessage(target) },
-                                    onBranch = { actions.onBranchMessage(target) },
-                                    onFavorite = { actions.onFavoriteMessage(target) },
-                                    onWebView = { actions.onWebViewMessage(target) },
-                                    onQuote = { actions.onQuoteMessage(target) },
-                                    // M5′（1.21.22）：整组按最终轮（target）注入条数标注。
-                                    injectedMemories = state.injectedMemoryCounts[target.id] ?: 0,
-                                    // 卡片按整组收：发起子代理的中间轮属于这条 AssistantRun，
-                                    // 所以按整组的 id 集合裁，而不是逐条裁完再拼（拼会拆散团队卡）
-                                    cards = remember(subAgentRuns, item.anchorId, item.messages.size, item.messages.lastOrNull()?.id) {
-                                        subAgentRuns.cardsForAll(item.messages.map { it.id })
-                                    },
-                                    onKillSubAgent = actions.onKillSubAgent,
-                                    // 合并组以 anchorId（首条消息 id）作为选择模式的唯一标识
-                                    selecting = selectedMessageId == item.anchorId,
-                                    onSelectingChange = { active ->
-                                        if (active) {
-                                            selectedMessageId = item.anchorId
-                                        } else if (selectedMessageId == item.anchorId) {
-                                            selectedMessageId = null
-                                        }
-                                    },
-                                    // 中断态「继续」：复用会话侧栏已有的续推入口（不新增原生接口）
-                                    onContinue = { actions.onResumeInterrupted(target.sessionId) }
-                                )
-                            }
-                        }
-                    }
-                    CompositionLocalProvider(LocalStreamTick provides streamTick) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (smoothStream) Modifier.fadingTopEdge(Spacing.lg) else Modifier)
-                                // 点击空白退出选择模式：只在选择模式期间挂载，只观察不消费，
-                                // 不影响滚动 / 长按划选 / 子控件点击（详见 exitSelectionOnOutsideTap）。
-                                .then(
-                                    if (selectedMessageId != null) {
-                                        Modifier.exitSelectionOnOutsideTap(
-                                            listState = listState,
-                                            // LazyColumn 的水平 contentPadding 同为 Spacing.lg
-                                            horizontalPaddingPx = bottomSlackPx.toFloat(),
-                                            onExit = exitSelection
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentPadding = PaddingValues(
-                                horizontal = Spacing.lg,
-                                vertical = Spacing.md
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.md)
-                        ) {
-                            if (hasEarlier) {
-                                item(key = "load-earlier") {
-                                    TextButton(
-                                        onClick = {
-                                            prependAnchor = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-                                            actions.onLoadEarlier()
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(stringResource(R.string.chat_load_earlier, totalMessages))
-                                    }
-                                }
-                            }
-                            items(
-                                items = displayItems,
-                                key = { it.key },
-                                contentType = { item ->
-                                    when (item) {
-                                        is UserItem -> "user"
-                                        is AssistantRun -> if (item.messages.size > 1) "assistant_multi" else "assistant_single"
-                                    }
-                                }
-                            ) { item ->
-                                renderItem(item)
-                            }
-                            // 兜底：归属未知（ownerMessageId == null）的卡片仍留在列表尾部。
-                            // 有归属的卡片在各自气泡里渲染（1.21.45），不再出现在这里。
-                            orphanCards.forEach { card ->
-                                item(key = card.listKey()) {
-                                    when (card) {
-                                        is SubAgentCardRef.Single -> SubAgentLiveCard(
-                                            run = card.run,
-                                            onKill = if (card.run.state == SubAgentState.RUNNING) {
-                                                { actions.onKillSubAgent(card.run.id) }
-                                            } else {
-                                                null
-                                            }
-                                        )
-                                        is SubAgentCardRef.Team -> TeamLiveCard(
-                                            title = card.title,
-                                            members = card.members
-                                        )
-                                    }
-                                }
-                            }
-                            if (showRunningIndicator) {
-                                // 必须带 key：无 key 时它恒为末条可见项，会把「末条消息距底」算成 0，
-                                // 贴底守卫在 AI 执行期间恒真（HANDOVER §6.11 根因 C）。
-                                item(key = "running-indicator") {
-                                    RunningIndicator(
-                                        state.currentRound,
-                                        state.maxRounds,
-                                        state.runningTool
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    }
+                    ChatMessageList(
+                        state = state,
+                        theme = theme,
+                        displayItems = displayItems,
+                        toolCallsByMessage = toolCallsByMessage,
+                        toolMessages = toolMessages,
+                        subAgentRuns = subAgentRuns,
+                        orphanCards = orphanCards,
+                        listState = listState,
+                        smoothStream = smoothStream,
+                        streamTick = streamTick,
+                        hasEarlier = hasEarlier,
+                        totalMessages = totalMessages,
+                        showRunningIndicator = showRunningIndicator,
+                        highlightedId = highlightedId,
+                        selectedMessageId = selectedMessageId,
+                        bottomSlackPx = bottomSlackPx,
+                        onSelectMessageChange = { selectedMessageId = it },
+                        onExitSelection = exitSelection,
+                        onEditMessageRequest = { editingMessageId = it },
+                        onRecordPrependAnchor = { prependAnchor = it },
+                        actions = actions
+                    )
                 }
 
                 val hasMessagesToScroll = displayItems.isNotEmpty()
@@ -1321,42 +941,9 @@ fun ChatScreen(
     }
 
     state.pendingConfirmation?.let { pending ->
-        val diff = pending.diffPreview
-        // browser_act 且能认出场时站点：一键放行该站点，本会话内同站点不再逐次弹确认（1.21.29）
-        val siteHost = remember(pending.toolName, pending) {
-            if (pending.toolName == com.mobileagent.browser.BrowserActConfirmPolicy.TOOL) {
-                com.mobileagent.browser.BrowserEngine.currentHostOrNull()
-            } else {
-                null
-            }
-        }
-        AppPermissionDialog(
-            title = stringResource(R.string.chat_confirm_tool_title),
-            subtitle = stringResource(R.string.chat_confirm_tool_message),
-            toolName = pending.toolName,
-            previewHeader = if (diff != null) stringResource(R.string.chat_confirm_tool_diff) else "JSON",
-            previewContent = diff ?: pending.argsJson,
-            isDiffPreview = diff != null,
-            rememberHint = stringResource(R.string.chat_confirm_tool_remember),
-            denyText = stringResource(R.string.chat_confirm_tool_deny),
-            allowOnceText = stringResource(R.string.chat_confirm_tool_allow_once),
-            allowAlwaysText = if (!pending.perCallOnly) stringResource(R.string.chat_confirm_tool_allow_always) else null,
-            allowSiteText = if (siteHost != null) stringResource(R.string.chat_confirm_tool_allow_site) else null,
-            onDeny = { actions.onResolveConfirmation(ToolDecision.DENY) },
-            onAllowOnce = { actions.onResolveConfirmation(ToolDecision.ALLOW_ONCE) },
-            onAllowAlways = if (!pending.perCallOnly) {
-                { actions.onResolveConfirmation(ToolDecision.ALLOW_FOR_SESSION) }
-            } else {
-                null
-            },
-            onAllowSite = if (siteHost != null) {
-                {
-                    com.mobileagent.browser.BrowserSiteAllowlist.allow(siteHost)
-                    actions.onResolveConfirmation(ToolDecision.ALLOW_FOR_SESSION)
-                }
-            } else {
-                null
-            }
+        ChatToolConfirmDialog(
+            pending = pending,
+            onResolveConfirmation = actions.onResolveConfirmation
         )
     }
 }
@@ -1424,58 +1011,3 @@ private const val HIGHLIGHT_MS = 2000L
 
 /** 模型转写模式下低于该时长的录音视为「长按刚触发即松手」，丢弃且不提示录音失败。 */
 private const val MIN_VOICE_RECORD_MS = 300L
-
-
-/**
- * 在聊天内容区与顶栏旁路观察手势，不消费事件，不影响 LazyColumn 滚动或子控件点击。
- * 手指按下时立即递增信号，由 Composer 决定是否收起；不等待整段滚动结束。
- */
-private fun Modifier.observeOutsideComposerInteractions(
-    enabled: Boolean,
-    interactionSignal: MutableIntState
-): Modifier {
-    if (!enabled) return this
-    return pointerInput(enabled, interactionSignal) {
-        awaitEachGesture {
-            awaitFirstDown(
-                requireUnconsumed = false,
-                pass = PointerEventPass.Initial
-            )
-            // 只观察、不 consume；在按下时触发收起，消息点击和列表滚动仍由原控件处理。
-            interactionSignal.intValue += 1
-        }
-    }
-}
-
-/**
- * 选择模式下的「点击空白退出」：只在选择模式期间挂载到 LazyColumn 上。
- *
- * 手势竞争上的取舍（保守方案）：
- * - 全程只在 Final pass 观察、从不 consume：LazyColumn 的滚动、子控件 clickable、
- *   SelectionContainer 的长按划选/拖动照常消费事件，行为完全不受影响。
- * - 只有「按下到抬起都未被消费」且按下点不落在任何可见列表项（消息气泡/卡片/按钮）
- *   以及列表的水平 contentPadding 区域内，才判定为点到空白并回调 [onExit]。
- * - 滚动、长按拖动、点消息正文或子控件都不会触发退出（事件被消费或命中列表项）。
- */
-private fun Modifier.exitSelectionOnOutsideTap(
-    listState: LazyListState,
-    horizontalPaddingPx: Float,
-    onExit: () -> Unit
-): Modifier = pointerInput(listState, horizontalPaddingPx, onExit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(
-            requireUnconsumed = false,
-            pass = PointerEventPass.Final
-        )
-        val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
-        if (up != null && !up.isConsumed) {
-            val x = down.position.x
-            val y = down.position.y
-            val hitItem = listState.layoutInfo.visibleItemsInfo.any { item ->
-                y >= item.offset && y <= item.offset + item.size &&
-                    x >= horizontalPaddingPx && x <= size.width - horizontalPaddingPx
-            }
-            if (!hitItem) onExit()
-        }
-    }
-}
